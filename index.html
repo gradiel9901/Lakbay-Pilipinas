@@ -1,0 +1,4256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lakbay Pilipinas</title>
+    <meta name="description" content="Gamified Philippine Tourist Spot Explorer">
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <link rel="icon" type="image/png" href="assets/logo.png">
+    
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    
+    <!-- Three.js Import Map -->
+    <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.158.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.158.0/examples/jsm/"
+      }
+    }
+    </script>
+    
+    <style>
+        :root {
+            --color-primary: #F5A623;
+            --color-secondary: #E67E22;
+            --color-accent: #C0392B;
+            --color-bg: #F5E6C8;
+            --color-text: #5C3D1E;
+            --color-text-muted: #8D6E63;
+            --color-white: #F5F0E8;
+            --color-success: #E8F5E9;
+            --color-warning: #FFF8E1;
+            
+            --font-heading: 'Fredoka One', cursive;
+            --font-body: 'Nunito', sans-serif;
+            
+            --border-radius: 24px;
+            --border-radius-sm: 16px;
+            --shadow-sm: 0 4px 12px rgba(92, 61, 30, 0.1);
+            --shadow-md: 0 8px 24px rgba(92, 61, 30, 0.15);
+            --shadow-lg: 0 12px 32px rgba(92, 61, 30, 0.2);
+            --transition-bounce: 400ms cubic-bezier(0.25, 0.46, 0.45, 0.94);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        /* Custom Scrollbars */
+        ::-webkit-scrollbar {
+            width: 10px;
+            height: 10px;
+        }
+        ::-webkit-scrollbar-track {
+            background: var(--color-bg); 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: var(--color-primary); 
+            border-radius: 5px;
+            border: 2px solid var(--color-bg);
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--color-secondary); 
+        }
+
+        body {
+            font-family: var(--font-body);
+            background-color: var(--color-bg);
+            color: var(--color-text);
+            overflow: hidden;
+            width: 100vw;
+            height: 100vh;
+            /* subtle hand-drawn background pattern */
+            background-image: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M15 15c2-2 5-2 7 0s2 5 0 7-5 2-7 0-2-5 0-7zm30 30c2-2 5-2 7 0s2 5 0 7-5 2-7 0-2-5 0-7zM10 40c1-1 3-1 4 0s1 3 0 4-3 1-4 0-1-3 0-4zm40-20c1-1 3-1 4 0s1 3 0 4-3 1-4 0-1-3 0-4z' fill='%23e8c97a' fill-opacity='0.2' fill-rule='evenodd'/%3E%3C/svg%3E");
+        }
+
+        h1, h2, h3, h4, .font-heading {
+            font-family: var(--font-heading);
+            font-weight: normal;
+        }
+
+        /* Scenes */
+        .scene {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            transition: opacity 0.5s ease, visibility 0.5s ease;
+            display: flex;
+            flex-direction: column;
+            visibility: hidden;
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .scene.active {
+            visibility: visible;
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        /* Scene 1: Globe Intro */
+        #scene-globe {
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+        }
+
+        #globe-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            cursor: grab;
+        }
+
+        #globe-canvas:active {
+            cursor: grabbing;
+        }
+
+        .hero-text-container {
+            position: absolute;
+            left: 8%;
+            top: 50%;
+            transform: translateY(-50%);
+            z-index: 5;
+            pointer-events: none;
+            max-width: 500px;
+            text-align: left;
+        }
+
+        .intro-title {
+            font-size: clamp(3.5rem, 6vw, 5.5rem);
+            color: var(--color-text);
+            text-shadow: 0 4px 0 rgba(230, 126, 34, 0.3);
+            margin-bottom: 20px;
+            text-align: left;
+            line-height: 1.05;
+        }
+
+        .intro-desc {
+            font-size: 1.15rem;
+            color: var(--color-text-muted);
+            margin-bottom: 30px;
+            line-height: 1.6;
+            font-weight: 600;
+        }
+
+        .intro-subtitle {
+            font-size: 1.3rem;
+            color: var(--color-primary);
+            margin-bottom: 0;
+            font-weight: 800;
+        }
+
+        @media (max-width: 768px) {
+            .hero-text-container {
+                left: 50%;
+                top: 15%;
+                transform: translateX(-50%);
+                text-align: center;
+                width: 90%;
+            }
+            .intro-title {
+                text-align: center;
+                font-size: clamp(3rem, 10vw, 4rem);
+            }
+            .intro-desc, .intro-subtitle {
+                text-align: center;
+            }
+        }
+
+        .cursor-blink {
+            animation: blink 1s step-end infinite;
+        }
+
+        @keyframes blink { 50% { opacity: 0; } }
+
+        /* PH Pin Label Overlay */
+        .ph-pin-label {
+            position: absolute;
+            z-index: 6;
+            pointer-events: none;
+            display: none;
+        }
+
+        .ph-pin-label-inner {
+            background: var(--color-primary);
+            color: white;
+            font-family: var(--font-heading);
+            font-size: 0.85rem;
+            padding: 6px 16px;
+            border-radius: 20px;
+            box-shadow: var(--shadow-md);
+            white-space: nowrap;
+            animation: phPinPulse 2s ease-in-out infinite;
+            border: 3px solid white;
+        }
+
+        @keyframes phPinPulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.08); }
+        }
+
+        @keyframes idleBounce {
+            from { transform: translateX(-50%) translateY(0); }
+            to { transform: translateX(-50%) translateY(-6px); }
+        }
+
+        .arrow-down {
+            margin-top: 40px;
+            width: 40px;
+            height: 40px;
+            fill: var(--color-primary);
+            animation: floatDown 1.5s ease-in-out infinite;
+            z-index: 5;
+            pointer-events: none;
+        }
+
+        @keyframes floatDown {
+            0%, 100% { transform: translateY(0); opacity: 0.5; }
+            50% { transform: translateY(10px); opacity: 1; }
+        }
+
+        /* Mini Character Canvas (Map Scene) */
+        .mini-char-container {
+            position: absolute;
+            bottom: 90px;
+            left: 20px;
+            width: 180px;
+            height: 180px;
+            z-index: 1001;
+            border-radius: 20px;
+            overflow: hidden;
+            box-shadow: var(--shadow-lg);
+            border: 4px solid var(--color-primary);
+            background: linear-gradient(135deg, #87CEEB 0%, #E0F7FA 100%);
+        }
+
+        .mini-char-container canvas {
+            width: 100% !important;
+            height: 100% !important;
+        }
+
+        @media (max-width: 480px) {
+            .mini-char-container { display: none; }
+        }
+
+        @media (min-width: 481px) and (max-width: 768px) {
+            .mini-char-container {
+                width: 140px;
+                height: 140px;
+                bottom: 80px;
+            }
+        }
+
+        .white-fade {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: white;
+            opacity: 0;
+            pointer-events: none;
+            z-index: 90;
+            transition: opacity 0.8s ease;
+        }
+
+        /* Scene 2: Map View */
+        #scene-map {
+            z-index: 10;
+        }
+
+        #map {
+            width: 100%;
+            height: 100%;
+            background: var(--color-bg);
+            border: 8px solid #E8C97A;
+            border-radius: 20px;
+            box-sizing: border-box;
+            transition: width var(--transition-bounce);
+        }
+
+        .map-header {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--color-white);
+            padding: 12px 30px;
+            border-radius: 30px;
+            box-shadow: var(--shadow-md);
+            z-index: 1000;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            border: 4px solid var(--color-primary);
+        }
+
+        .map-header h2 {
+            color: var(--color-text);
+            font-size: 1.5rem;
+            margin: 0;
+        }
+
+        .header-char {
+            width: 40px;
+            height: 40px;
+        }
+
+        .custom-zoom-controls {
+            position: absolute;
+            bottom: 100px;
+            right: 20px;
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .btn-squish {
+            background: var(--color-white);
+            border: 4px solid var(--color-primary);
+            color: var(--color-text);
+            font-family: var(--font-heading);
+            font-size: 1.2rem;
+            min-width: 50px;
+            height: 50px;
+            border-radius: 16px;
+            cursor: pointer;
+            box-shadow: 0 4px 0 var(--color-primary);
+            transition: all 0.1s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            outline: none;
+            padding: 0 10px;
+        }
+
+        .btn-squish:active {
+            transform: translateY(4px) scale(0.95);
+            box-shadow: 0 0 0 var(--color-primary);
+        }
+
+        .btn-squish:focus-visible {
+            outline: 4px solid var(--color-secondary);
+            outline-offset: 2px;
+        }
+
+        /* Map Markers */
+        .custom-marker {
+            width: 40px;
+            height: 50px;
+            position: relative;
+            cursor: pointer;
+            filter: drop-shadow(0 4px 6px rgba(0,0,0,0.3));
+            transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            transform-origin: bottom center;
+            animation: fadeInBounce 0.6s backwards;
+        }
+
+        .custom-marker:hover {
+            transform: scale(1.3);
+            z-index: 1000 !important;
+        }
+
+        .marker-pin {
+            width: 40px;
+            height: 40px;
+            border-radius: 50% 50% 50% 0;
+            transform: rotate(-45deg);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 3px solid white;
+        }
+
+        .marker-icon {
+            transform: rotate(45deg);
+            width: 24px;
+            height: 24px;
+        }
+
+        @keyframes fadeInBounce {
+            0% { transform: scale(0) translateY(20px); opacity: 0; }
+            60% { transform: scale(1.2) translateY(-10px); opacity: 1; }
+            100% { transform: scale(1) translateY(0); opacity: 1; }
+        }
+
+        /* Marker Tooltip */
+        .leaflet-popup-content-wrapper {
+            background: var(--color-white);
+            border-radius: 20px;
+            box-shadow: var(--shadow-lg);
+            border: 3px solid var(--color-primary);
+            padding: 0;
+            overflow: hidden;
+        }
+
+        .leaflet-popup-tip {
+            background: var(--color-primary);
+        }
+
+        .custom-tooltip {
+            padding: 10px 15px;
+            text-align: center;
+        }
+
+        .custom-tooltip h3 {
+            margin: 0;
+            font-size: 1.1rem;
+            color: var(--color-text);
+        }
+
+        .custom-tooltip p {
+            margin: 5px 0 0;
+            font-size: 0.85rem;
+            color: var(--color-text-muted);
+            font-weight: 700;
+        }
+
+        /* Scene 3: Detail Panel */
+        #scene-panel {
+            position: absolute;
+            top: 0;
+            right: 0;
+            width: 520px;
+            height: 100%;
+            background: var(--color-white);
+            box-shadow: -10px 0 30px rgba(0,0,0,0.1);
+            z-index: 1001;
+            transform: translateX(100%);
+            transition: transform var(--transition-bounce);
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+            border-left: 8px solid var(--color-primary);
+        }
+
+        #scene-panel.open {
+            transform: translateX(0);
+        }
+
+        .panel-hero {
+            position: relative;
+            height: 200px;
+            background: #ccc;
+            flex-shrink: 0;
+            overflow: hidden;
+        }
+        
+        /* Carousel Styles */
+        .carousel {
+            display: flex;
+            height: 100%;
+            transition: transform 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
+            width: 100%;
+        }
+
+        .carousel img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            flex-shrink: 0;
+        }
+
+        .carousel-btn {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            background: rgba(255, 255, 255, 0.9);
+            border: none;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            font-size: 1.2rem;
+            color: var(--color-text);
+            cursor: pointer;
+            z-index: 10;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.15);
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .carousel-btn:hover {
+            background: white;
+            transform: translateY(-50%) scale(1.1);
+        }
+
+        .carousel-btn.prev { left: 10px; }
+        .carousel-btn.next { right: 10px; }
+
+        .carousel-dots {
+            position: absolute;
+            bottom: 60px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 6px;
+            z-index: 10;
+        }
+
+        .dot {
+            width: 8px;
+            height: 8px;
+            background: rgba(255,255,255,0.4);
+            border-radius: 50%;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .dot.active {
+            background: white;
+            transform: scale(1.3);
+        }
+
+        .panel-hero-overlay {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            padding: 40px 20px 15px;
+            background: linear-gradient(to top, rgba(0,0,0,0.8), transparent);
+            color: white;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+        }
+
+        .panel-hero-title {
+            font-size: 1.8rem;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+            margin: 0 0 5px 0;
+            line-height: 1.1;
+        }
+
+        .panel-region-badge {
+            background: var(--color-primary);
+            color: white;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: 700;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+
+        .panel-hero-char {
+            position: absolute;
+            bottom: 10px;
+            right: 15px;
+            width: 80px;
+            height: 80px;
+            animation: idleBounce 1.5s ease-in-out infinite alternate;
+            filter: drop-shadow(0 4px 6px rgba(0,0,0,0.3));
+        }
+
+        .panel-hero-img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+
+        .panel-content {
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 25px;
+            padding-bottom: 120px; /* space for fixed buttons */
+        }
+
+        .tagline {
+            font-style: italic;
+            color: var(--color-text-muted);
+            font-weight: 700;
+            font-size: 1.1rem;
+        }
+
+        .description {
+            line-height: 1.6;
+        }
+
+        /* Stats Bar */
+        .stats-bar {
+            display: flex;
+            gap: 10px;
+            overflow-x: auto;
+            padding-bottom: 5px;
+            scrollbar-width: none;
+        }
+        .stats-bar::-webkit-scrollbar { display: none; }
+
+        .stat-chip {
+            background: var(--color-bg);
+            padding: 8px 12px;
+            border-radius: 20px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.85rem;
+            font-weight: 700;
+            white-space: nowrap;
+            border: 2px solid rgba(0,0,0,0.05);
+        }
+
+        /* Section Headers */
+        .section-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 1.3rem;
+            margin-bottom: 15px;
+            color: var(--color-text);
+        }
+
+        /* Pro/Con Cards */
+        .list-card {
+            display: flex;
+            gap: 15px;
+            padding: 12px 15px;
+            border-radius: var(--border-radius-sm);
+            margin-bottom: 10px;
+            align-items: flex-start;
+            opacity: 0;
+            transform: translateY(20px);
+            animation: slideUpFade 0.4s forwards;
+        }
+
+        .pro-card { background: var(--color-success); }
+        .con-card { background: var(--color-warning); }
+
+        .list-card.show {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        @keyframes slideUpFade {
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .list-icon {
+            width: 24px;
+            height: 24px;
+            flex-shrink: 0;
+        }
+
+        .list-text {
+            font-size: 0.9rem;
+            line-height: 1.4;
+            color: var(--color-text);
+            font-weight: 600;
+            margin-top: 2px;
+        }
+
+        /* Grid Details */
+        .details-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            background: var(--color-bg);
+            padding: 15px;
+            border-radius: var(--border-radius-sm);
+        }
+
+        .detail-item {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .detail-label {
+            font-size: 0.8rem;
+            color: var(--color-text-muted);
+            text-transform: uppercase;
+            font-weight: 800;
+            letter-spacing: 0.5px;
+        }
+
+        .detail-value {
+            font-weight: 700;
+            color: var(--color-text);
+            text-decoration: none;
+        }
+        
+        a.detail-value:hover {
+            text-decoration: underline;
+        }
+
+        /* Table */
+        .fee-table {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0;
+            border-radius: var(--border-radius-sm);
+            overflow: hidden;
+            border: 2px solid var(--color-bg);
+        }
+
+        .fee-table th, .fee-table td {
+            padding: 12px 15px;
+            text-align: left;
+            border-bottom: 2px solid var(--color-bg);
+        }
+
+        .fee-table th {
+            background: var(--color-bg);
+            font-family: var(--font-heading);
+            color: var(--color-text);
+        }
+
+        .fee-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        /* Promo */
+        .promo-card {
+            border: 3px dashed var(--color-primary);
+            border-radius: var(--border-radius-sm);
+            padding: 15px;
+            position: relative;
+            background: rgba(245, 166, 35, 0.1);
+            margin-top: 10px;
+        }
+
+        .promo-badge {
+            position: absolute;
+            top: -12px;
+            left: 15px;
+            background: var(--color-primary);
+            color: white;
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-family: var(--font-heading);
+            font-size: 0.8rem;
+            animation: pulseBadge 2s infinite;
+        }
+
+        @keyframes pulseBadge {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+
+        .promo-title {
+            font-weight: 800;
+            margin-bottom: 5px;
+            margin-top: 5px;
+        }
+
+        .promo-desc {
+            font-size: 0.9rem;
+            margin-bottom: 10px;
+        }
+
+        .promo-valid {
+            font-size: 0.8rem;
+            color: var(--color-text-muted);
+            font-style: italic;
+        }
+
+        /* Best Months Chart */
+        .months-chart {
+            display: flex;
+            gap: 4px;
+            margin-bottom: 10px;
+        }
+
+        .month-pill {
+            flex: 1;
+            height: 30px;
+            background: #E0E0E0;
+            border-radius: 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.7rem;
+            font-weight: 800;
+            color: white;
+            transition: background 0.3s;
+        }
+
+        /* Activities */
+        .activities-row {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .activity-chip {
+            background: var(--color-bg);
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-weight: 700;
+            font-size: 0.9rem;
+            border: 2px solid transparent;
+        }
+
+        /* Fixed Navigation Buttons */
+        .panel-nav {
+            position: sticky;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            padding: 20px;
+            background: white;
+            border-top: 4px solid var(--color-primary);
+            display: flex;
+            justify-content: space-between;
+            z-index: 100;
+        }
+
+        .nav-btn {
+            pointer-events: auto;
+            padding: 0 25px;
+            font-size: 1.1rem;
+            width: auto;
+        }
+        
+        .nav-btn.primary {
+            background: var(--color-primary);
+            color: white;
+            border-color: #D68910;
+            box-shadow: 0 4px 0 #D68910;
+        }
+
+        /* Passport Bar */
+        #passport-bar {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--color-white);
+            border: 4px solid var(--color-text);
+            border-radius: 24px;
+            padding: 10px 20px;
+            box-shadow: var(--shadow-lg);
+            z-index: 2000;
+            cursor: pointer;
+            transition: all var(--transition-bounce);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-width: 250px;
+        }
+
+        #passport-bar:active {
+            transform: translateX(-50%) scale(0.98);
+        }
+
+        .passport-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-family: var(--font-heading);
+            font-size: 1.2rem;
+            color: var(--color-text);
+        }
+
+        .passport-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 15px;
+            margin-top: 0;
+            height: 0;
+            overflow: hidden;
+            opacity: 0;
+            transition: all 0.3s ease;
+        }
+
+        #passport-bar.expanded {
+            padding: 20px;
+            border-radius: var(--border-radius);
+            cursor: default;
+        }
+
+        #passport-bar.expanded:active {
+            transform: translateX(-50%);
+        }
+
+        #passport-bar.expanded .passport-grid {
+            margin-top: 20px;
+            height: auto;
+            opacity: 1;
+        }
+
+        .stamp-slot {
+            width: 60px;
+            height: 60px;
+            border: 3px dashed #ccc;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            background: var(--color-bg);
+            transition: all 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .stamp-icon {
+            width: 40px;
+            height: 40px;
+            opacity: 0.2;
+            filter: grayscale(100%);
+            transition: all 0.5s ease;
+        }
+
+        .stamp-slot.stamped {
+            border-style: solid;
+            border-color: var(--color-primary);
+            background: white;
+            transform: rotate(-10deg) scale(1.1);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+
+        .stamp-slot.stamped .stamp-icon {
+            opacity: 1;
+            filter: none;
+        }
+
+        /* Champion Screen */
+        #scene-champion {
+            background: rgba(245, 240, 232, 0.95);
+            backdrop-filter: blur(5px);
+            z-index: 3000;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 20px;
+        }
+
+        .champ-char {
+            width: 200px;
+            height: 200px;
+            margin-bottom: 20px;
+            animation: jump 1s ease-in-out infinite alternate;
+        }
+
+        @keyframes jump {
+            from { transform: translateY(0); }
+            to { transform: translateY(-30px); }
+        }
+
+        .champ-title {
+            font-size: 3.5rem;
+            color: var(--color-primary);
+            text-shadow: 0 4px 0 #D68910;
+            margin-bottom: 10px;
+        }
+
+        .champ-desc {
+            font-size: 1.2rem;
+            font-weight: 700;
+            margin-bottom: 30px;
+        }
+
+        .champ-actions {
+            display: flex;
+            gap: 15px;
+        }
+
+        /* Confetti */
+        .confetti {
+            position: absolute;
+            width: 15px;
+            height: 15px;
+            background: red;
+            top: -20px;
+            animation: fall linear forwards;
+            z-index: -1;
+        }
+
+        @keyframes fall {
+            to { transform: translateY(110vh) rotate(720deg); }
+        }
+
+        /* Responsive Breakpoints */
+        @media (min-width: 769px) {
+            #scene-map.panel-open #map {
+                width: calc(100% - 420px);
+                border-radius: 20px 0 0 20px;
+                border-right: none;
+            }
+        }
+
+        @media (max-width: 768px) {
+            #scene-panel {
+                width: 380px;
+            }
+        }
+
+        @media (max-width: 480px) {
+            #scene-panel {
+                width: 100%;
+            }
+            .passport-grid {
+                grid-template-columns: repeat(3, 1fr);
+            }
+            .intro-title {
+                font-size: 2.5rem;
+            }
+            .fee-table th, .fee-table td {
+                padding: 8px 10px;
+                font-size: 0.9rem;
+            }
+        }
+
+        /* Map Attribution adjustments */
+        .leaflet-control-attribution {
+            background: rgba(255,255,255,0.7) !important;
+            border-radius: 10px 0 0 0;
+            padding: 2px 8px !important;
+            font-size: 0.7rem !important;
+            font-family: var(--font-body);
+        }
+
+        /* Google Maps iframe wrap */
+        .gmap-wrap {
+            margin-top: 15px;
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: var(--shadow-sm);
+        }
+        
+        .address-text {
+            margin-top: 10px;
+            font-size: 0.9rem;
+            color: var(--color-text-muted);
+            text-align: center;
+        }
+
+        /* Nearby Stays */
+        .stays-container {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            margin-top: 15px;
+        }
+
+        .stay-card {
+            background: var(--color-white);
+            border: 2px solid #EEE;
+            border-radius: 12px;
+            padding: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            transition: all 0.2s;
+        }
+
+        .stay-card:hover {
+            border-color: var(--color-primary);
+            box-shadow: var(--shadow-sm);
+            transform: translateY(-2px);
+        }
+
+        .stay-info h4 {
+            margin: 0 0 5px 0;
+            color: var(--color-text);
+            font-size: 1.1rem;
+        }
+
+        .stay-meta {
+            display: flex;
+            gap: 10px;
+            font-size: 0.85rem;
+            color: var(--color-text-muted);
+            margin-bottom: 8px;
+            flex-wrap: wrap;
+        }
+
+        .stay-rating {
+            color: #F5A623;
+            font-weight: bold;
+        }
+
+        .stay-price {
+            font-weight: 800;
+            color: var(--color-primary);
+            font-size: 1rem;
+        }
+
+        .stay-btn {
+            background: var(--color-white);
+            color: var(--color-primary);
+            border: 2px solid var(--color-primary);
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .stay-btn:hover {
+            background: var(--color-primary);
+            color: white;
+        }
+
+        /* Booking Modal */
+        #booking-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+            backdrop-filter: blur(8px);
+            z-index: 10000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        #booking-modal.active {
+            display: flex;
+            opacity: 1;
+        }
+
+        .modal-content {
+            background: var(--color-white);
+            width: 90%;
+            max-width: 500px;
+            border-radius: 24px;
+            padding: 30px;
+            position: relative;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.2);
+            transform: translateY(20px);
+            transition: transform 0.3s ease;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+
+        #booking-modal.active .modal-content {
+            transform: translateY(0);
+        }
+
+        .modal-close {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            width: 32px;
+            height: 32px;
+            background: #F0F0F0;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-weight: 900;
+            color: var(--color-text-muted);
+            transition: all 0.2s;
+        }
+
+        .modal-close:hover {
+            background: #E0E0E0;
+            color: var(--color-text);
+        }
+
+        .modal-header h2 {
+            margin: 0;
+            color: var(--color-primary);
+            font-size: 1.8rem;
+        }
+
+        .modal-type {
+            display: inline-block;
+            padding: 4px 12px;
+            background: var(--color-bg);
+            border-radius: 12px;
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: var(--color-primary);
+            margin-top: 5px;
+        }
+
+        .modal-contact {
+            margin-top: 20px;
+            padding: 15px;
+            background: #F9F9F9;
+            border-radius: 16px;
+            font-size: 0.9rem;
+        }
+
+        .contact-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 5px;
+        }
+
+        .modal-section {
+            margin-top: 25px;
+        }
+
+        .modal-section h3 {
+            font-size: 1.1rem;
+            margin-bottom: 15px;
+            color: var(--color-text);
+        }
+
+        .input-group {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 15px;
+        }
+
+        .input-field {
+            flex: 1;
+        }
+
+        .input-field label {
+            display: block;
+            font-size: 0.85rem;
+            color: var(--color-text-muted);
+            margin-bottom: 5px;
+        }
+
+        .input-field input, .input-field select {
+            width: 100%;
+            padding: 10px 15px;
+            border: 2px solid #EEE;
+            border-radius: 12px;
+            font-family: inherit;
+            font-size: 1rem;
+            transition: border-color 0.2s;
+        }
+
+        .input-field input:focus, .input-field select:focus {
+            outline: none;
+            border-color: var(--color-primary);
+        }
+
+        .incentives-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .incentive-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 0.95rem;
+        }
+
+        .incentive-item svg {
+            color: #4CAF50;
+        }
+
+        .promo-tag {
+            background: #FFF3E0;
+            color: #E65100;
+            padding: 10px 15px;
+            border-radius: 12px;
+            border: 1px dashed #FFB74D;
+            font-weight: 700;
+            font-size: 0.9rem;
+            margin-top: 10px;
+        }
+
+        .confirm-btn {
+            width: 100%;
+            background: var(--color-primary);
+            color: white;
+            border: none;
+            padding: 15px;
+            border-radius: 16px;
+            font-size: 1.1rem;
+            font-weight: 800;
+            cursor: pointer;
+            margin-top: 25px;
+            transition: all 0.2s;
+            box-shadow: 0 10px 20px rgba(52,152,219,0.3);
+        }
+
+        .confirm-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 15px 30px rgba(52,152,219,0.4);
+        }
+
+        /* Success Toast */
+        #toast-container {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 20000;
+        }
+
+        .toast {
+            background: #2D3436;
+            color: white;
+            padding: 16px 30px;
+            border-radius: 50px;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            transform: translateY(100px);
+            opacity: 0;
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .toast.active {
+            transform: translateY(0);
+            opacity: 1;
+        }
+
+        .toast-icon {
+            width: 24px;
+            height: 24px;
+            background: #4CAF50;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 900;
+        }
+
+        /* Top Navbar */
+        #top-nav {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: calc(100% - 40px);
+            max-width: 1200px;
+            height: 70px;
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(10px);
+            border: 2px solid white;
+            border-radius: 35px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 30px;
+            z-index: 5000;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.05);
+            transition: all 0.3s;
+        }
+
+        .nav-logo {
+            font-family: var(--font-display);
+            font-size: 1.5rem;
+            color: var(--color-primary);
+            text-decoration: none;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .nav-logo-img {
+            width: 40px;
+            height: 40px;
+            border-radius: 12px;
+            box-shadow: var(--shadow-sm);
+            object-fit: cover;
+            border: 2px solid white;
+        }
+
+        .nav-actions {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .auth-status-btn {
+            background: var(--color-primary);
+            color: white;
+            padding: 10px 25px;
+            border-radius: 20px;
+            font-weight: 700;
+            cursor: pointer;
+            border: none;
+            transition: all 0.2s;
+            box-shadow: 0 5px 15px rgba(52,152,219,0.3);
+        }
+
+        .auth-status-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(52,152,219,0.4);
+        }
+
+        .user-profile {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            cursor: pointer;
+            padding: 5px 5px 5px 15px;
+            background: #F0F0F0;
+            border-radius: 25px;
+        }
+
+        .user-name {
+            font-weight: 700;
+            font-size: 0.95rem;
+            color: var(--color-text);
+        }
+
+        .user-avatar {
+            width: 36px;
+            height: 36px;
+            background: var(--color-primary);
+            color: white;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 900;
+        }
+
+        /* Auth Modal Specifics */
+        .auth-toggle {
+            text-align: center;
+            margin-top: 20px;
+            font-size: 0.9rem;
+            color: var(--color-text-muted);
+        }
+
+        .auth-toggle span {
+            color: var(--color-primary);
+            font-weight: 700;
+            cursor: pointer;
+            text-decoration: underline;
+        }
+
+        .auth-view {
+            display: none;
+        }
+
+        .auth-view.active {
+            display: block;
+        }
+
+        @media (max-width: 768px) {
+            #top-nav {
+                top: 10px;
+                width: calc(100% - 20px);
+                padding: 0 20px;
+            }
+            .nav-logo span { display: none; }
+        }
+
+        /* User Dropdown */
+        .user-dropdown {
+            position: relative;
+        }
+
+        .dropdown-menu {
+            position: absolute;
+            top: calc(100% + 15px);
+            right: 0;
+            width: 220px;
+            background: var(--color-white);
+            border-radius: 20px;
+            box-shadow: var(--shadow-lg);
+            padding: 10px;
+            display: none;
+            flex-direction: column;
+            gap: 5px;
+            z-index: 6000;
+            border: 2px solid white;
+            transform-origin: top right;
+            animation: dropDown 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        @keyframes dropDown {
+            from { opacity: 0; transform: scale(0.9) translateY(-10px); }
+            to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+
+        .dropdown-menu.active {
+            display: flex;
+        }
+
+        .dropdown-item {
+            padding: 12px 15px;
+            border-radius: 12px;
+            font-weight: 700;
+            font-size: 0.95rem;
+            color: var(--color-text);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            transition: all 0.2s;
+        }
+
+        .dropdown-item:hover {
+            background: #F0F0F0;
+            color: var(--color-primary);
+        }
+
+        .dropdown-item.logout {
+            color: var(--color-accent);
+            border-top: 1px solid #EEE;
+            margin-top: 5px;
+            padding-top: 15px;
+            border-radius: 0 0 12px 12px;
+        }
+
+        /* Booking History Styles */
+        .booking-history-list {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            margin-top: 10px;
+        }
+
+        .booking-item {
+            background: #F9F9F9;
+            padding: 15px;
+            border-radius: 16px;
+            border: 1px solid #EEE;
+        }
+
+        .booking-item h4 {
+            margin: 0 0 5px 0;
+            color: var(--color-primary);
+        }
+
+        .booking-item-meta {
+            font-size: 0.85rem;
+            color: var(--color-text-muted);
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .booking-item-status {
+            display: inline-block;
+            margin-top: 10px;
+            padding: 4px 10px;
+            background: #E8F5E9;
+            color: #2E7D32;
+            border-radius: 10px;
+            font-size: 0.8rem;
+            font-weight: 700;
+        }
+
+        /* Profile Picture Preview */
+        .avatar-preview-wrap {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 25px;
+        }
+
+        .avatar-preview {
+            width: 100px;
+            height: 100px;
+            border-radius: 50%;
+            background: var(--color-primary);
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 3rem;
+            font-weight: 900;
+            border: 4px solid white;
+            box-shadow: var(--shadow-md);
+            overflow: hidden;
+        }
+
+        .avatar-preview img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .upload-btn-wrap {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+
+        /* Shared Modal Backdrop */
+        .modal-backdrop {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+            backdrop-filter: blur(8px);
+            z-index: 10000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .modal-backdrop.active {
+            display: flex;
+            opacity: 1;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Top Navbar -->
+    <nav id="top-nav">
+        <a href="#" class="nav-logo" onclick="location.reload()">
+            <img src="assets/logo.png" alt="Lakbay Pilipinas Logo" class="nav-logo-img">
+            <span>Lakbay Pilipinas</span>
+        </a>
+        <div id="auth-status-container" class="nav-actions">
+            <!-- Dynamic auth content -->
+            <button class="auth-status-btn" onclick="openAuthModal()">Login</button>
+        </div>
+    </nav>
+
+    <!-- Scene 1: Globe Intro -->
+    <div id="scene-globe" class="scene active">
+        <canvas id="globe-canvas"></canvas>
+        <div class="hero-text-container">
+            <h1 class="intro-title">LAKBAY PILIPINAS</h1>
+            <p class="intro-desc">Tara na! Hop on board with your travel buddy and explore the wonders of the Philippines — one click at a time. Discover the best spots, uncover travel tips, check real prices and opening hours, learn when to go, and stamp your passport as you go. Because every place in the Philippines is worth the trip.</p>
+            <p class="intro-subtitle">Click the Philippines pin to begin<span class="cursor-blink">_</span></p>
+        </div>
+        <div id="ph-pin-label" class="ph-pin-label">
+            <div class="ph-pin-label-inner">🇵🇭 Click to Explore!</div>
+        </div>
+    </div>
+
+    <!-- Transition Fade -->
+    <div id="white-fade" class="white-fade"></div>
+
+    <!-- Scene 2: Map View -->
+    <div id="scene-map" class="scene">
+        <div class="map-header">
+            <!-- Pointing Character SVG removed for 3D consistency -->
+            <h2>Choose Your Destination!</h2>
+        </div>
+        
+        <div id="map"></div>
+        
+        <div class="custom-zoom-controls">
+            <button class="btn-squish" onclick="map.zoomIn()" aria-label="Zoom in">+</button>
+            <button class="btn-squish" onclick="map.zoomOut()" aria-label="Zoom out">−</button>
+        </div>
+
+        <!-- Mini Character Canvas -->
+        <div class="mini-char-container" id="mini-char-container">
+            <canvas id="mini-char-canvas"></canvas>
+        </div>
+    </div>
+
+    <!-- Scene 3: Detail Panel -->
+    <div id="scene-panel" role="dialog" aria-labelledby="panel-title">
+        <div class="panel-hero" id="panel-hero">
+            <div class="carousel" id="panel-carousel">
+                <!-- Images injected via JS -->
+            </div>
+            <button class="carousel-btn prev" onclick="prevImage()" aria-label="Previous Image">❮</button>
+            <button class="carousel-btn next" onclick="nextImage()" aria-label="Next Image">❯</button>
+            <div class="carousel-dots" id="carousel-dots"></div>
+
+            <div class="panel-hero-overlay">
+                <span class="panel-region-badge" id="panel-region">Region</span>
+                <h1 class="panel-hero-title font-heading" id="panel-title">Spot Name</h1>
+            </div>
+            <!-- Character in hero removed for carousel consistency -->
+        </div>
+
+        <div class="panel-content">
+            <p class="tagline" id="panel-tagline">Tagline goes here</p>
+            <p class="description" id="panel-desc">Description goes here...</p>
+
+            <div class="stats-bar">
+                <div class="stat-chip">🕐 <span id="stat-hours">8 AM - 5 PM</span></div>
+                <div class="stat-chip">🌤️ <span id="stat-season">Nov - May</span></div>
+                <div class="stat-chip">💰 <span id="stat-price">From ₱50</span></div>
+            </div>
+
+            <!-- Pros Section -->
+            <div id="section-pros">
+                <div class="section-header">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="#F5A623"><path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>
+                    <h3 class="font-heading">Why You'll Love It</h3>
+                </div>
+                <div id="pros-container"></div>
+            </div>
+
+            <!-- Cons Section -->
+            <div id="section-cons">
+                <div class="section-header">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="#F5A623"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>
+                    <h3 class="font-heading">Good to Know</h3>
+                </div>
+                <div id="cons-container"></div>
+            </div>
+
+            <!-- Best Months -->
+            <div>
+                <div class="section-header"><h3 class="font-heading">Best Time to Visit</h3></div>
+                <div class="months-chart" id="months-chart">
+                    <!-- Pills injected via JS -->
+                </div>
+                <p style="font-size: 0.85rem; color: var(--color-text-muted); margin-top: 5px;">Highlight indicates the recommended season.</p>
+            </div>
+
+            <!-- Details Grid -->
+            <div>
+                <div class="section-header"><h3 class="font-heading">Visit Details</h3></div>
+                <div class="details-grid">
+                    <div class="detail-item"><span class="detail-label">Opening Time</span><span class="detail-value" id="det-open"></span></div>
+                    <div class="detail-item"><span class="detail-label">Closing Time</span><span class="detail-value" id="det-close"></span></div>
+                    <div class="detail-item"><span class="detail-label">Phone</span><a href="#" class="detail-value" id="det-phone"></a></div>
+                    <div class="detail-item"><span class="detail-label">Email</span><a href="#" class="detail-value" id="det-email"></a></div>
+                </div>
+            </div>
+
+            <!-- Fees Table -->
+            <div>
+                <table class="fee-table">
+                    <thead><tr><th>Visitor Type</th><th>Entrance Fee</th></tr></thead>
+                    <tbody>
+                        <tr><td>Filipino Adult</td><td id="fee-adult"></td></tr>
+                        <tr><td>Filipino Child</td><td id="fee-child"></td></tr>
+                        <tr><td>Foreign Adult</td><td id="fee-foreign"></td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Promos Container -->
+            <div id="promo-container"></div>
+
+            <!-- Activities -->
+            <div>
+                <div class="section-header"><h3 class="font-heading">Activities</h3></div>
+                <div class="activities-row" id="activities-container"></div>
+            </div>
+
+            <!-- Location Embed -->
+            <div>
+                <div class="section-header"><h3 class="font-heading">Exact Location</h3></div>
+                <div class="gmap-wrap" id="gmap-container">
+                    <!-- iframe injected -->
+                </div>
+            </div>
+
+            <!-- Nearby Stays -->
+            <div>
+                <div class="section-header">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="#F5A623"><path d="M7 13c1.66 0 3-1.34 3-3S8.66 7 7 7s-3 1.34-3 3 1.34 3 3 3zm12-6h-8v7H3V5H1v15h2v-3h18v3h2v-9c0-2.21-1.79-4-4-4z"/></svg>
+                    <h3 class="font-heading">Nearby Stays</h3>
+                </div>
+                <div class="stays-container" id="stays-container">
+                    <!-- Cards injected via JS -->
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Fixed Nav Buttons -->
+        <div class="panel-nav">
+            <button class="btn-squish nav-btn" onclick="closePanel()" aria-label="Back to Map">← Back</button>
+            <button class="btn-squish nav-btn primary" onclick="nextSpot()" aria-label="Next Spot">Next Spot →</button>
+        </div>
+    </div>
+
+    <!-- Passport Bar -->
+    <div id="passport-bar" onclick="togglePassport()" aria-label="Toggle Passport" style="display: none;">
+        <div class="passport-header">
+            <span>🗺️</span> <span id="passport-text">0 / 12 Explored</span>
+        </div>
+        <div class="passport-grid" id="passport-grid">
+            <!-- 12 stamps injected via JS -->
+        </div>
+    </div>
+
+    <!-- Champion Screen -->
+    <div id="scene-champion" class="scene" style="z-index: 3000;">
+        <!-- 3D Character Canvas Container -->
+        <div class="champ-char-container" id="champ-char-container" style="width: 150px; height: 150px; margin: 0 auto 20px auto;">
+            <canvas id="champ-char-canvas" style="width: 100%; height: 100%;"></canvas>
+        </div>
+        <h1 class="champ-title font-heading">🏆 Lakbay Champion!</h1>
+        <p class="champ-desc">You've explored all 12 wonders of the Philippines!</p>
+        <div class="champ-actions">
+            <button class="btn-squish primary" style="width: auto; padding: 0 20px;" onclick="shareWin()">Share Victory</button>
+            <button class="btn-squish" style="width: auto; padding: 0 20px;" onclick="resetGame()">Explore Again</button>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <script>
+        // Data
+        const SPOTS = [
+            {
+              id: "chocolate-hills",
+              name: "Chocolate Hills",
+              region: "Bohol",
+              coordinates: [9.9001, 124.1736],
+              tagline: "Nature's own chocolate box",
+              description: "Over 1,200 perfectly cone-shaped hills that turn chocolate brown in the dry season — one of the most iconic landscapes in Southeast Asia.",
+              pros: [
+                "Unique geological formation found nowhere else on Earth",
+                "Panoramic viewing decks with sweeping 360° views",
+                "Close to other Bohol attractions (tarsier sanctuary, Loboc River)",
+                "Affordable entrance fees for Filipinos"
+              ],
+              cons: [
+                "Very hot and humid — best visited early morning",
+                "Steep staircase climb to the main viewing deck",
+                "Crowded on weekends and holidays",
+                "Limited shade on the observation area"
+              ],
+              bestMonths: ["November","December","January","February","March","April"],
+              openingTime: "8:00 AM",
+              closingTime: "5:00 PM",
+              contactNumber: "+63 38 411 3840",
+              contactEmail: "bohol.tourism@gmail.com",
+              googleMapsEmbedUrl: "https://maps.google.com/maps?q=Chocolate+Hills+Bohol+Philippines&output=embed",
+              googleMapsLink: "https://maps.google.com/?q=Chocolate+Hills,+Bohol,+Philippines",
+              address: "Carmen, Bohol, Philippines",
+              entranceFee: { adult: 50, child: 30, foreign: 100 },
+              promos: [],
+              activities: ["Sightseeing", "Photography", "ATV Riding", "Zip-lining"],
+              heroColor: "#8B5E3C",
+              images: [
+                "assets/spots/Chocolate Hills/chocolate_hills01-shoestring.webp",
+                "assets/spots/Chocolate Hills/7c.jpg",
+                "assets/spots/Chocolate Hills/Chocolate-Hills-Carmen-1024x450.png",
+                "assets/spots/Chocolate Hills/Chocolate-Hills-of-Bohol-Philippines.jpg",
+                "assets/spots/Chocolate Hills/Chocolate_Hills_Bohol.JPG"
+              ],
+              nearbyStays: [
+                { 
+                name: "The Acacia Glamping Park", 
+                type: "Resort", distance: "2.1 km away", rating: 4.6, price: "₱3,500/night",
+                email: "reservations@theacaciaglampingpark.com",
+                phone: "+63 9914628830",
+                incentives: ["Free Welcome Drink","Buffet Breakfast","Private Beach Access"],
+                promo: "20% off for 4+ nights"
+              },
+                { 
+                name: "Batuan Hammock Hostel", 
+                type: "Hostel", distance: "4.5 km away", rating: 4.2, price: "₱800/night",
+                email: "reservations@batuanhammockhostel.com",
+                phone: "+63 9491939685",
+                incentives: ["Social Mixer Events","Common Kitchen Access","Free City Map"],
+                promo: "Book 5 nights, get 1 free"
+              },
+                { 
+                name: "Carmen Boutique Hotel", 
+                type: "Hotel", distance: "5.0 km away", rating: 4.4, price: "₱2,200/night",
+                email: "reservations@carmenboutiquehotel.com",
+                phone: "+63 9854016527",
+                incentives: ["Complimentary Gym","Free High-speed WiFi","Late Check-out (2PM)"],
+                promo: "Weekend Stay Special"
+              },
+                { 
+                name: "Bohol Chocolate Hills Resort", 
+                type: "Resort", distance: "0.5 km away", rating: 4.1, price: "₱2,800/night",
+                email: "reservations@boholchocolatehillsresort.com",
+                phone: "+63 9230366561",
+                incentives: ["Free Welcome Drink","Buffet Breakfast","Private Beach Access"],
+                promo: "Spa Credit: ₱500 included"
+              },
+                { 
+                name: "Villa Luisa Resort", 
+                type: "Hotel", distance: "7.2 km away", rating: 4.3, price: "₱1,900/night",
+                email: "reservations@villaluisaresort.com",
+                phone: "+63 9907004639",
+                incentives: ["Complimentary Gym","Free High-speed WiFi","Late Check-out (2PM)"],
+                promo: "Weekend Stay Special"
+              }
+              ]
+            },
+            {
+              id: "mayon-volcano",
+              name: "Mayon Volcano",
+              region: "Albay",
+              coordinates: [13.2543, 123.6856],
+              tagline: "The perfect cone of the Pacific",
+              description: "The world's most perfect volcanic cone, towering 2,463 meters above sea level. A UNESCO Tentative World Heritage Site and the pride of Bicol.",
+              pros: [
+                "Most symmetrical volcano cone on Earth",
+                "Spectacular views from multiple viewpoints around Albay",
+                "Rich adventure activities including lava trail trekking",
+                "Vibrant Bicolano culture and cuisine in surrounding towns"
+              ],
+              cons: [
+                "Active volcano — high alert levels may restrict access",
+                "Frequently covered in clouds, especially midday",
+                "Trekking to the summit requires PHIVOLCS permit",
+                "Typhoon season (June–November) limits visibility"
+              ],
+              bestMonths: ["January","February","March","April","May"],
+              openingTime: "6:00 AM",
+              closingTime: "6:00 PM",
+              contactNumber: "+63 52 480 5627",
+              contactEmail: "albay.tourism@albay.gov.ph",
+              googleMapsEmbedUrl: "https://maps.google.com/maps?q=Mayon+Volcano+Albay+Philippines&output=embed",
+              googleMapsLink: "https://maps.google.com/?q=Mayon+Volcano,+Albay,+Philippines",
+              address: "Legazpi City, Albay, Philippines",
+              entranceFee: { adult: 50, child: 25, foreign: 150 },
+              promos: [],
+              activities: ["Volcano Trekking", "ATV Lava Tour", "Photography", "Paragliding"],
+              heroColor: "#C0392B",
+              images: [
+                "assets/spots/Mayon Volcano/Mt.Mayon_tam3rd.jpg",
+                "assets/spots/Mayon Volcano/1000x1000.jpg",
+                "assets/spots/Mayon Volcano/camalig_2026_05_03_12_55_34.jpg",
+                "assets/spots/Mayon Volcano/eruption-Mayon-Volcano-Philippines-Luzon-1984.webp",
+                "assets/spots/Mayon Volcano/mayon_volcano_eruptoion_2026-3.webp"
+              ],
+              nearbyStays: [
+                { 
+                name: "The Oriental Legazpi", 
+                type: "Hotel", distance: "8.5 km away", rating: 4.7, price: "₱4,500/night",
+                email: "reservations@theorientallegazpi.com",
+                phone: "+63 9327292447",
+                incentives: ["Complimentary Gym","Free High-speed WiFi","Late Check-out (2PM)"],
+                promo: "Early Bird: 15% off"
+              },
+                { 
+                name: "Mayon Backpackers Hostel", 
+                type: "Hostel", distance: "9.2 km away", rating: 4.3, price: "₱600/night",
+                email: "reservations@mayonbackpackershostel.com",
+                phone: "+63 9528003847",
+                incentives: ["Social Mixer Events","Common Kitchen Access","Free City Map"],
+                promo: "Backpacker Special: 10% off"
+              },
+                { 
+                name: "Casablanca Suites", 
+                type: "Hotel", distance: "7.8 km away", rating: 4.5, price: "₱3,100/night",
+                email: "reservations@casablancasuites.com",
+                phone: "+63 9452178777",
+                incentives: ["Complimentary Gym","Free High-speed WiFi","Late Check-out (2PM)"],
+                promo: "Early Bird: 15% off"
+              },
+                { 
+                name: "Misibis Bay Resort", 
+                type: "Resort", distance: "25 km away", rating: 4.8, price: "₱8,500/night",
+                email: "reservations@misibisbayresort.com",
+                phone: "+63 9598949975",
+                incentives: ["Free Welcome Drink","Buffet Breakfast","Private Beach Access"],
+                promo: "Spa Credit: ₱500 included"
+              },
+                { 
+                name: "Proxy by The Oriental", 
+                type: "Hotel", distance: "8.0 km away", rating: 4.6, price: "₱2,900/night",
+                email: "reservations@proxybytheoriental.com",
+                phone: "+63 9499932540",
+                incentives: ["Complimentary Gym","Free High-speed WiFi","Late Check-out (2PM)"],
+                promo: "Weekend Stay Special"
+              }
+              ]
+            },
+            {
+              id: "puerto-princesa-underground-river",
+              name: "Puerto Princesa Underground River",
+              region: "Palawan",
+              coordinates: [10.1858, 118.9218],
+              tagline: "One of the New 7 Wonders of Nature",
+              description: "An 8.2-kilometer navigable subterranean river that flows directly into the sea, recognized as a UNESCO World Heritage Site and one of the New Seven Wonders of Nature.",
+              pros: [
+                "UNESCO World Heritage Site and New 7 Wonders of Nature",
+                "Stunning cave formations — stalactites, stalagmites, and chambers",
+                "Guided boat tours make it accessible for all ages",
+                "Rich biodiversity in surrounding St. Paul Mountain Range"
+              ],
+              cons: [
+                "Permit required — book well in advance (online booking fills fast)",
+                "Bats and guano smell inside the cave",
+                "Rough seas may cancel boat transfers",
+                "Limited to a 4.3km accessible section for tourists"
+              ],
+              bestMonths: ["November","December","January","February","March","April","May"],
+              openingTime: "8:00 AM",
+              closingTime: "3:30 PM",
+              contactNumber: "+63 48 723 2480",
+              contactEmail: "ppur@ppsepb.org.ph",
+              googleMapsEmbedUrl: "https://maps.google.com/maps?q=Puerto+Princesa+Subterranean+River+National+Park&output=embed",
+              googleMapsLink: "https://maps.google.com/?q=Puerto+Princesa+Underground+River,+Palawan",
+              address: "Sabang, Puerto Princesa, Palawan, Philippines",
+              entranceFee: { adult: 150, child: 100, foreign: 250 },
+              promos: [{ title: "Early Bird Discount", description: "10% off for bookings made 30+ days in advance via official website", validUntil: "December 31, 2025" }],
+              activities: ["Boat Tour", "Cave Exploration", "Jungle Trekking", "Wildlife Watching"],
+              heroColor: "#1A6B8A",
+              images: [
+                "assets/spots/Puerto Princesa Underground River/puerto-princesa-underground-river-by-fgb-travel-and-tours.webp",
+                "assets/spots/Puerto Princesa Underground River/caption.jpg",
+                "assets/spots/Puerto Princesa Underground River/Everything-You-Need-to-Know-About-the-Underwater-River-Tour-in-Puerto-Princesa-copy.webp",
+                "assets/spots/Puerto Princesa Underground River/IMG_5576.webp",
+                "assets/spots/Puerto Princesa Underground River/PuertoPrincesaSubterraneanRiverNationalParkPrivateTour.jpg"
+              ],
+              nearbyStays: [
+                { 
+                name: "Sheridan Beach Resort", 
+                type: "Resort", distance: "1.2 km away", rating: 4.5, price: "₱5,200/night",
+                email: "reservations@sheridanbeachresort.com",
+                phone: "+63 9254900235",
+                incentives: ["Free Welcome Drink","Buffet Breakfast","Private Beach Access"],
+                promo: "20% off for 4+ nights"
+              },
+                { 
+                name: "Daluyon Beach and Mountain Resort", 
+                type: "Resort", distance: "1.5 km away", rating: 4.6, price: "₱6,500/night",
+                email: "reservations@daluyonbeachandmountainresort.com",
+                phone: "+63 9231565042",
+                incentives: ["Free Welcome Drink","Buffet Breakfast","Private Beach Access"],
+                promo: "Spa Credit: ₱500 included"
+              },
+                { 
+                name: "Sabang Oasis Resort", 
+                type: "Hotel", distance: "2.0 km away", rating: 4.2, price: "₱2,100/night",
+                email: "reservations@sabangoasisresort.com",
+                phone: "+63 9524947709",
+                incentives: ["Complimentary Gym","Free High-speed WiFi","Late Check-out (2PM)"],
+                promo: "Weekend Stay Special"
+              },
+                { 
+                name: "Cafe Sabang Bed & Breakfast", 
+                type: "Guesthouse", distance: "2.2 km away", rating: 4.4, price: "₱1,200/night",
+                email: "reservations@cafesabangbedbreakfast.com",
+                phone: "+63 9196218524",
+                incentives: ["Local Tour Discount","Home-cooked Breakfast","Personal Concierge"],
+                promo: "Long Stay Discount"
+              },
+                { 
+                name: "Hill Myna Beach Cottage", 
+                type: "Cottage", distance: "1.8 km away", rating: 4.1, price: "₱1,500/night",
+                email: "reservations@hillmynabeachcottage.com",
+                phone: "+63 9806575022",
+                incentives: ["Complimentary Gym","Free High-speed WiFi","Late Check-out (2PM)"],
+                promo: "Early Bird: 15% off"
+              }
+              ]
+            },
+            {
+              id: "el-nido",
+              name: "El Nido",
+              region: "Palawan",
+              coordinates: [11.1784, 119.4076],
+              tagline: "The last frontier of Philippine paradise",
+              description: "A stunning archipelago of 45 islands and islets with towering limestone karsts, hidden lagoons, pristine beaches, and biodiverse coral reefs.",
+              pros: [
+                "World-class island hopping across 4 curated tour routes",
+                "Hidden lagoons (Big Lagoon, Small Lagoon) unlike anywhere else",
+                "Pristine coral reefs perfect for snorkeling and diving",
+                "Stunning sunsets from Nacpan Beach"
+              ],
+              cons: [
+                "Expensive compared to other PH destinations",
+                "Very crowded from December to May",
+                "Airport in San Vicente — long van transfer to El Nido town",
+                "Plastic waste management remains a challenge on some beaches"
+              ],
+              bestMonths: ["November","December","January","February","March","April"],
+              openingTime: "6:00 AM",
+              closingTime: "7:00 PM",
+              contactNumber: "+63 48 719 4048",
+              contactEmail: "elnidotourism@palawan.gov.ph",
+              googleMapsEmbedUrl: "https://maps.google.com/maps?q=El+Nido+Palawan+Philippines&output=embed",
+              googleMapsLink: "https://maps.google.com/?q=El+Nido,+Palawan,+Philippines",
+              address: "El Nido, Palawan, Philippines",
+              entranceFee: { adult: 200, child: 100, foreign: 200 },
+              promos: [],
+              activities: ["Island Hopping", "Snorkeling", "Kayaking", "Cliff Jumping", "Scuba Diving"],
+              heroColor: "#0E7C7B",
+              images: [
+                "assets/spots/El Nido/Dove-Dormire-a-El-Nido.jpg",
+                "assets/spots/El Nido/CsJCqUMr8rtKqAZMwXOOM04j0XU.webp",
+                "assets/spots/El Nido/eibner-saliba-3T9dDY0WqDI-unsplash-MOBILE-HEADER.webp",
+                "assets/spots/El Nido/El_Nido_Bay_December_2018.jpg",
+                "assets/spots/El Nido/re-discovering-my-fave.jpg"
+              ],
+              nearbyStays: [
+                { 
+                name: "Seda Lio", 
+                type: "Resort", distance: "5.5 km away", rating: 4.8, price: "₱9,500/night",
+                email: "reservations@sedalio.com",
+                phone: "+63 9314224139",
+                incentives: ["Free Welcome Drink","Buffet Breakfast","Private Beach Access"],
+                promo: "20% off for 4+ nights"
+              },
+                { 
+                name: "Spin Designer Hostel", 
+                type: "Hostel", distance: "0.8 km away", rating: 4.7, price: "₱1,200/night",
+                email: "reservations@spindesignerhostel.com",
+                phone: "+63 9377539663",
+                incentives: ["Social Mixer Events","Common Kitchen Access","Free City Map"],
+                promo: "Backpacker Special: 10% off"
+              },
+                { 
+                name: "El Nido Cove Resort", 
+                type: "Resort", distance: "8.0 km away", rating: 4.5, price: "₱6,200/night",
+                email: "reservations@elnidocoveresort.com",
+                phone: "+63 9705515718",
+                incentives: ["Free Welcome Drink","Buffet Breakfast","Private Beach Access"],
+                promo: "Spa Credit: ₱500 included"
+              },
+                { 
+                name: "Sea Cocoon Hotel", 
+                type: "Hotel", distance: "0.5 km away", rating: 4.6, price: "₱4,100/night",
+                email: "reservations@seacocoonhotel.com",
+                phone: "+63 9595158191",
+                incentives: ["Complimentary Gym","Free High-speed WiFi","Late Check-out (2PM)"],
+                promo: "Weekend Stay Special"
+              },
+                { 
+                name: "Frendz Hostel El Nido", 
+                type: "Hostel", distance: "0.6 km away", rating: 4.7, price: "₱1,500/night",
+                email: "reservations@frendzhostelelnido.com",
+                phone: "+63 9651375556",
+                incentives: ["Social Mixer Events","Common Kitchen Access","Free City Map"],
+                promo: "Book 5 nights, get 1 free"
+              }
+              ]
+            },
+            {
+              id: "tubbataha-reef",
+              name: "Tubbataha Reef Natural Park",
+              region: "Sulu Sea, Palawan",
+              coordinates: [8.9600, 120.0200],
+              tagline: "UNESCO's crown jewel beneath the waves",
+              description: "A remote UNESCO World Heritage marine sanctuary in the Sulu Sea, accessible only by liveaboard dive boats. Home to manta rays, whale sharks, hammerheads, and pristine coral walls.",
+              pros: [
+                "UNESCO World Heritage Site with virtually untouched coral",
+                "World-class diving — whale sharks, hammerheads, mantas",
+                "No day trippers — liveaboard only protects the ecosystem",
+                "Exceptional water visibility (up to 40 meters)"
+              ],
+              cons: [
+                "Only accessible March–June (seasonal park closure rest of year)",
+                "Very expensive — liveaboard packages start at ₱60,000+",
+                "Requires advanced open-water dive certification",
+                "Long boat journey from Puerto Princesa (10–12 hours)"
+              ],
+              bestMonths: ["March","April","May","June"],
+              openingTime: "Seasonal",
+              closingTime: "Seasonal",
+              contactNumber: "+63 48 433 2409",
+              contactEmail: "tubbataha@tubbatahareef.org",
+              googleMapsEmbedUrl: "https://maps.google.com/maps?q=Tubbataha+Reef+Sulu+Sea+Philippines&output=embed",
+              googleMapsLink: "https://maps.google.com/?q=Tubbataha+Reef,+Sulu+Sea",
+              address: "Sulu Sea, Palawan Province, Philippines",
+              entranceFee: { adult: 3000, child: 1500, foreign: 6000 },
+              promos: [],
+              activities: ["Scuba Diving", "Liveaboard", "Marine Wildlife Watching", "Underwater Photography"],
+              heroColor: "#1565C0",
+              images: [
+                "assets/spots/Tubbataha Reef Natural Park/AerialviewofNorthAtollinTubbataha_TommySchultz.jpg",
+                "assets/spots/Tubbataha Reef Natural Park/26-04-18_DF_TUBBA2018_D6_DK1_00347+1.webp",
+                "assets/spots/Tubbataha Reef Natural Park/e457cf1e72be1195811109a8bacadd28e761341d-1600x1067.jpg",
+                "assets/spots/Tubbataha Reef Natural Park/Photo-by-Yvette-Lee-1-scaled.jpg",
+                "assets/spots/Tubbataha Reef Natural Park/Reef.webp"
+              ],
+              nearbyStays: [
+                { 
+                name: "Discovery Fleet Liveaboard", 
+                type: "Liveaboard", distance: "On-site", rating: 4.9, price: "₱85,000/trip",
+                email: "reservations@discoveryfleetliveaboard.com",
+                phone: "+63 9526543592",
+                incentives: ["Daily Diving Gear","All-inclusive Meals","Reef Guide"],
+                promo: "Season Opener: ₱2,000 off"
+              },
+                { 
+                name: "Solitude One Liveaboard", 
+                type: "Liveaboard", distance: "On-site", rating: 4.8, price: "₱92,000/trip",
+                email: "reservations@solitudeoneliveaboard.com",
+                phone: "+63 9893810450",
+                incentives: ["Daily Diving Gear","All-inclusive Meals","Reef Guide"],
+                promo: "Season Opener: ₱2,000 off"
+              },
+                { 
+                name: "Infiniti Liveaboard", 
+                type: "Liveaboard", distance: "On-site", rating: 4.7, price: "₱78,000/trip",
+                email: "reservations@infinitiliveaboard.com",
+                phone: "+63 9796463900",
+                incentives: ["Daily Diving Gear","All-inclusive Meals","Reef Guide"],
+                promo: "Diver Group Rate"
+              },
+                { 
+                name: "Resolute Liveaboard", 
+                type: "Liveaboard", distance: "On-site", rating: 4.6, price: "₱75,000/trip",
+                email: "reservations@resoluteliveaboard.com",
+                phone: "+63 9607449657",
+                incentives: ["Daily Diving Gear","All-inclusive Meals","Reef Guide"],
+                promo: "Diver Group Rate"
+              },
+                { 
+                name: "Atlantis Azores", 
+                type: "Liveaboard", distance: "On-site", rating: 4.9, price: "₱105,000/trip",
+                email: "reservations@atlantisazores.com",
+                phone: "+63 9421835840",
+                incentives: ["Daily Diving Gear","All-inclusive Meals","Reef Guide"],
+                promo: "Season Opener: ₱2,000 off"
+              }
+              ]
+            },
+            {
+              id: "banaue-rice-terraces",
+              name: "Banaue Rice Terraces",
+              region: "Ifugao",
+              coordinates: [16.9183, 121.0583],
+              tagline: "The eighth wonder of the ancient world",
+              description: "Carved into the mountains of Ifugao by the Igorot people over 2,000 years ago, these UNESCO World Heritage rice terraces stretch 10,360 square kilometers and rise up to 1,500 meters above sea level.",
+              pros: [
+                "UNESCO World Heritage Site — living cultural landscape",
+                "2,000-year-old engineering marvel still actively farmed",
+                "Breathtaking misty mountain scenery",
+                "Rich Ifugao indigenous culture and handicraft tradition"
+              ],
+              cons: [
+                "Long travel time — 8–9 hours from Manila by bus",
+                "Cold mountain weather year-round (bring layers)",
+                "Terraces partially damaged due to declining traditional farming",
+                "Limited luxury accommodation options"
+              ],
+              bestMonths: ["March","April","May","June","July"],
+              openingTime: "Open 24 hours",
+              closingTime: "Open 24 hours",
+              contactNumber: "+63 74 382 4010",
+              contactEmail: "ifugao.tourism@gmail.com",
+              googleMapsEmbedUrl: "https://maps.google.com/maps?q=Banaue+Rice+Terraces+Ifugao+Philippines&output=embed",
+              googleMapsLink: "https://maps.google.com/?q=Banaue+Rice+Terraces,+Ifugao,+Philippines",
+              address: "Banaue, Ifugao, Cordillera Administrative Region, Philippines",
+              entranceFee: { adult: 50, child: 30, foreign: 100 },
+              promos: [],
+              activities: ["Trekking", "Cultural Immersion", "Photography", "Village Tours"],
+              heroColor: "#2E7D32",
+              images: [
+                "assets/spots/Banaue Rice Terraces/Banaue-terrace.jpg",
+                "assets/spots/Banaue Rice Terraces/banaue-rice-terraces-philippines-shutterstock_627323633_4d13478f9e.jpeg",
+                "assets/spots/Banaue Rice Terraces/Banaue-Rice-Terraces.jpg",
+                "assets/spots/Banaue Rice Terraces/farmer-Ifugao-rice-terraces-Banaue-Philippines-Luzon.webp",
+                "assets/spots/Banaue Rice Terraces/Th10_prbig_1377.jpg"
+              ],
+              nearbyStays: [
+                { 
+                name: "Banaue Hotel and Youth Hostel", 
+                type: "Hotel", distance: "1.5 km away", rating: 4.2, price: "₱2,800/night",
+                email: "reservations@banauehotelandyouthhostel.com",
+                phone: "+63 9433818989",
+                incentives: ["Complimentary Gym","Free High-speed WiFi","Late Check-out (2PM)"],
+                promo: "Weekend Stay Special"
+              },
+                { 
+                name: "Batad Transient House", 
+                type: "Guesthouse", distance: "15 km away (Batad)", rating: 4.6, price: "₱800/night",
+                email: "reservations@batadtransienthouse.com",
+                phone: "+63 9888640160",
+                incentives: ["Local Tour Discount","Home-cooked Breakfast","Personal Concierge"],
+                promo: "Long Stay Discount"
+              },
+                { 
+                name: "Native Village Inn", 
+                type: "Inn", distance: "6.0 km away", rating: 4.5, price: "₱1,500/night",
+                email: "reservations@nativevillageinn.com",
+                phone: "+63 9299581620",
+                incentives: ["Morning Coffee Service","Daily Housekeeping","Bike Rental Discount"],
+                promo: "Flash Sale: ₱300 off"
+              },
+                { 
+                name: "Uyami's Green View Lodge", 
+                type: "Lodge", distance: "1.0 km away", rating: 4.1, price: "₱1,200/night",
+                email: "reservations@uyamisgreenviewlodge.com",
+                phone: "+63 9738239212",
+                incentives: ["Nature Guide Included","Hiking Gear Rental","Mountain View Deck"],
+                promo: "Group Booking Discount"
+              },
+                { 
+                name: "Bogah Homestay", 
+                type: "Homestay", distance: "1.2 km away", rating: 4.4, price: "₱900/night",
+                email: "reservations@bogahhomestay.com",
+                phone: "+63 9590208008",
+                incentives: ["Complimentary Gym","Free High-speed WiFi","Late Check-out (2PM)"],
+                promo: "Weekend Stay Special"
+              }
+              ]
+            },
+            {
+              id: "siargao-island",
+              name: "Siargao Island",
+              region: "Surigao del Norte",
+              coordinates: [9.8500, 126.0500],
+              tagline: "The surfing capital of the Philippines",
+              description: "A teardrop-shaped island with world-famous Cloud 9 surf break, crystal-clear lagoons, mangrove forests, and a laid-back island vibe that draws surfers and travelers worldwide.",
+              pros: [
+                "World-class surfing at Cloud 9 (international competitions held here)",
+                "Beautiful island hopping: Naked Island, Daku Island, Guyam Island",
+                "Magpupungko rock pools — natural tidal pools carved by the sea",
+                "Growing yet still charming food and nightlife scene in General Luna"
+              ],
+              cons: [
+                "Typhoon-prone — most active July to November",
+                "Surging tourism leading to overcrowding at Cloud 9",
+                "Roads can be rough outside of the main town",
+                "Accommodation prices spike during surf season (September–October)"
+              ],
+              bestMonths: ["March","April","May","June","September","October"],
+              openingTime: "Open",
+              closingTime: "Open",
+              contactNumber: "+63 86 231 5165",
+              contactEmail: "siargao.tourism@surigaodelnorte.gov.ph",
+              googleMapsEmbedUrl: "https://maps.google.com/maps?q=Siargao+Island+Surigao+del+Norte+Philippines&output=embed",
+              googleMapsLink: "https://maps.google.com/?q=Siargao+Island,+Surigao+del+Norte",
+              address: "Del Carmen, Siargao Island, Surigao del Norte, Philippines",
+              entranceFee: { adult: 0, child: 0, foreign: 0 },
+              promos: [],
+              activities: ["Surfing", "Island Hopping", "Freediving", "Cliff Jumping", "Mangrove Tour"],
+              heroColor: "#F57C00",
+              images: [
+                "assets/spots/Siargao Island/island-hopping-philippines.jpg",
+                "assets/spots/Siargao Island/images.jpg",
+                "assets/spots/Siargao Island/lgdztotdwviuwt8lgxyv.jpg",
+                "assets/spots/Siargao Island/lw31lvdzexxshrzmxkzt.jpg",
+                "assets/spots/Siargao Island/xjiateto6fyliaebpli7.jpg"
+              ],
+              nearbyStays: [
+                { 
+                name: "Nay Palad Hideaway", 
+                type: "Resort", distance: "12 km away", rating: 4.9, price: "₱35,000/night",
+                email: "reservations@naypaladhideaway.com",
+                phone: "+63 9301792149",
+                incentives: ["Free Welcome Drink","Buffet Breakfast","Private Beach Access"],
+                promo: "Spa Credit: ₱500 included"
+              },
+                { 
+                name: "Kermit Surf Resort", 
+                type: "Resort", distance: "1.5 km away", rating: 4.7, price: "₱3,500/night",
+                email: "reservations@kermitsurfresort.com",
+                phone: "+63 9978010443",
+                incentives: ["Free Welcome Drink","Buffet Breakfast","Private Beach Access"],
+                promo: "Spa Credit: ₱500 included"
+              },
+                { 
+                name: "Bravo Beach Resort", 
+                type: "Resort", distance: "2.0 km away", rating: 4.6, price: "₱4,200/night",
+                email: "reservations@bravobeachresort.com",
+                phone: "+63 9284039856",
+                incentives: ["Free Welcome Drink","Buffet Breakfast","Private Beach Access"],
+                promo: "Spa Credit: ₱500 included"
+              },
+                { 
+                name: "Mad Monkey Hostel", 
+                type: "Hostel", distance: "2.5 km away", rating: 4.5, price: "₱800/night",
+                email: "reservations@madmonkeyhostel.com",
+                phone: "+63 9716438200",
+                incentives: ["Social Mixer Events","Common Kitchen Access","Free City Map"],
+                promo: "Book 5 nights, get 1 free"
+              },
+                { 
+                name: "Romantic Beach Villas", 
+                type: "Hotel", distance: "1.0 km away", rating: 4.4, price: "₱3,800/night",
+                email: "reservations@romanticbeachvillas.com",
+                phone: "+63 9590262286",
+                incentives: ["Complimentary Gym","Free High-speed WiFi","Late Check-out (2PM)"],
+                promo: "Weekend Stay Special"
+              }
+              ]
+            },
+            {
+              id: "vigan-city",
+              name: "Vigan Heritage City",
+              region: "Ilocos Sur",
+              coordinates: [17.5747, 120.3869],
+              tagline: "A living Spanish colonial time capsule",
+              description: "The best-preserved example of a planned Spanish colonial town in Asia, featuring cobblestone streets, ancestral houses, and Kalesa horse-drawn carriages. A UNESCO World Heritage City.",
+              pros: [
+                "UNESCO World Heritage City — the only surviving colonial Spanish town in Asia",
+                "Iconic Calle Crisologo cobblestone street experience",
+                "Rich Ilocano food culture (bagnet, empanada, longganisa)",
+                "Easy to explore on foot or by Kalesa (horse-drawn carriage)"
+              ],
+              cons: [
+                "Very hot and humid March to May",
+                "Kalesa rides can be expensive for tourists if unaware of standard rates",
+                "Commercial development encroaching on heritage zones",
+                "Limited international-standard accommodation"
+              ],
+              bestMonths: ["November","December","January","February","March"],
+              openingTime: "8:00 AM",
+              closingTime: "5:00 PM",
+              contactNumber: "+63 77 722 2798",
+              contactEmail: "vigan.tourism@vigan.gov.ph",
+              googleMapsEmbedUrl: "https://maps.google.com/maps?q=Vigan+City+Ilocos+Sur+Philippines&output=embed",
+              googleMapsLink: "https://maps.google.com/?q=Vigan+City,+Ilocos+Sur,+Philippines",
+              address: "Vigan City, Ilocos Sur, Philippines",
+              entranceFee: { adult: 0, child: 0, foreign: 0 },
+              promos: [],
+              activities: ["Heritage Walking Tour", "Kalesa Ride", "Food Crawl", "Pottery Workshop", "Museum Visits"],
+              heroColor: "#6D4C41",
+              images: [
+                "assets/spots/Vigan/Kalesa-Ride-Calle-Crisologo_-Vigan-Philippines.jpg",
+                "assets/spots/Vigan/14120924-untitled_cover_1085x694.webp",
+                "assets/spots/Vigan/Calle_Crisologo,_Vigan,_Philippines_(50025182191).jpg",
+                "assets/spots/Vigan/caption.jpg",
+                "assets/spots/Vigan/DIY-Vigan-City-Tour.jpg"
+              ],
+              nearbyStays: [
+                { 
+                name: "Hotel Luna", 
+                type: "Hotel", distance: "0.2 km away", rating: 4.8, price: "₱5,500/night",
+                email: "reservations@hotelluna.com",
+                phone: "+63 9411621337",
+                incentives: ["Complimentary Gym","Free High-speed WiFi","Late Check-out (2PM)"],
+                promo: "Weekend Stay Special"
+              },
+                { 
+                name: "Paradores de Vigan", 
+                type: "Hotel", distance: "0.5 km away", rating: 4.6, price: "₱4,200/night",
+                email: "reservations@paradoresdevigan.com",
+                phone: "+63 9567636825",
+                incentives: ["Complimentary Gym","Free High-speed WiFi","Late Check-out (2PM)"],
+                promo: "Early Bird: 15% off"
+              },
+                { 
+                name: "Vigan Plaza Hotel", 
+                type: "Hotel", distance: "0.3 km away", rating: 4.4, price: "₱3,100/night",
+                email: "reservations@viganplazahotel.com",
+                phone: "+63 9454771594",
+                incentives: ["Complimentary Gym","Free High-speed WiFi","Late Check-out (2PM)"],
+                promo: "Weekend Stay Special"
+              },
+                { 
+                name: "Gordion Hotel", 
+                type: "Hotel", distance: "0.4 km away", rating: 4.3, price: "₱2,800/night",
+                email: "reservations@gordionhotel.com",
+                phone: "+63 9138395354",
+                incentives: ["Complimentary Gym","Free High-speed WiFi","Late Check-out (2PM)"],
+                promo: "Weekend Stay Special"
+              },
+                { 
+                name: "Grandpa's Inn", 
+                type: "Inn", distance: "0.6 km away", rating: 4.5, price: "₱1,800/night",
+                email: "reservations@grandpasinn.com",
+                phone: "+63 9858604158",
+                incentives: ["Morning Coffee Service","Daily Housekeeping","Bike Rental Discount"],
+                promo: "Summer Deal"
+              }
+              ]
+            },
+            {
+              id: "boracay-white-beach",
+              name: "Boracay White Beach",
+              region: "Aklan",
+              coordinates: [11.9674, 121.9248],
+              tagline: "Asia's finest beach — 4km of powdery white sand",
+              description: "Repeatedly ranked among the world's best beaches, Boracay's White Beach offers 4 kilometers of talcum-powder white sand, crystal-clear turquoise water, and a vibrant nightlife scene.",
+              pros: [
+                "Consistently ranked Top 3 beach in Asia by travel publications",
+                "Ultra-fine white sand that stays cool even in the midday sun",
+                "Full range of water sports: parasailing, kitesurfing, windsurfing, diving",
+                "World-class resort options from budget to ultra-luxury"
+              ],
+              cons: [
+                "Extremely crowded peak season (December–May)",
+                "One of the priciest destinations in the Philippines",
+                "Environmental sustainability remains a concern despite 2018 rehabilitation",
+                "Jet skis and vendors can be intrusive on the beach"
+              ],
+              bestMonths: ["November","December","January","February","March","April"],
+              openingTime: "Beach open 24 hours",
+              closingTime: "Beach open 24 hours",
+              contactNumber: "+63 36 288 3689",
+              contactEmail: "boracay.tourism@aklan.gov.ph",
+              googleMapsEmbedUrl: "https://maps.google.com/maps?q=White+Beach+Boracay+Philippines&output=embed",
+              googleMapsLink: "https://maps.google.com/?q=White+Beach,+Boracay,+Aklan,+Philippines",
+              address: "White Beach, Boracay Island, Malay, Aklan, Philippines",
+              entranceFee: { adult: 300, child: 150, foreign: 300 },
+              promos: [{ title: "Shoulder Season Deal", description: "Many resorts offer 20–30% off rack rates during June–September. Check resort websites directly.", validUntil: "September 30, 2025" }],
+              activities: ["Swimming", "Kitesurfing", "Parasailing", "Scuba Diving", "Pub Crawl", "Island Hopping"],
+              heroColor: "#00ACC1",
+              images: [
+                "assets/spots/Boracay White Beach/Boracay-White-Beach.jpg",
+                "assets/spots/Boracay White Beach/aerial-view-stunning-boracay-island-600nw-2725881695.webp",
+                "assets/spots/Boracay White Beach/Boracays-White-Beach.jpg",
+                "assets/spots/Boracay White Beach/istockphoto-533554773-612x612.jpg",
+                "assets/spots/Boracay White Beach/Puka-Shell-Beach-Boracay-768x512.webp"
+              ],
+              nearbyStays: [
+                { 
+                name: "Discovery Shores Boracay", 
+                type: "Resort", distance: "0.1 km away", rating: 4.9, price: "₱15,000/night",
+                email: "reservations@discoveryshoresboracay.com",
+                phone: "+63 9338397743",
+                incentives: ["Free Welcome Drink","Buffet Breakfast","Private Beach Access"],
+                promo: "20% off for 4+ nights"
+              },
+                { 
+                name: "Henann Crystal Sands", 
+                type: "Resort", distance: "0.1 km away", rating: 4.7, price: "₱8,500/night",
+                email: "reservations@henanncrystalsands.com",
+                phone: "+63 9638843747",
+                incentives: ["Free Welcome Drink","Buffet Breakfast","Private Beach Access"],
+                promo: "20% off for 4+ nights"
+              },
+                { 
+                name: "The Lind Boracay", 
+                type: "Resort", distance: "0.2 km away", rating: 4.8, price: "₱12,000/night",
+                email: "reservations@thelindboracay.com",
+                phone: "+63 9639580311",
+                incentives: ["Free Welcome Drink","Buffet Breakfast","Private Beach Access"],
+                promo: "Spa Credit: ₱500 included"
+              },
+                { 
+                name: "Frendz Hostel Boracay", 
+                type: "Hostel", distance: "0.5 km away", rating: 4.6, price: "₱1,200/night",
+                email: "reservations@frendzhostelboracay.com",
+                phone: "+63 9801214059",
+                incentives: ["Social Mixer Events","Common Kitchen Access","Free City Map"],
+                promo: "Book 5 nights, get 1 free"
+              },
+                { 
+                name: "Coast Boracay", 
+                type: "Resort", distance: "0.1 km away", rating: 4.9, price: "₱9,500/night",
+                email: "reservations@coastboracay.com",
+                phone: "+63 9856728072",
+                incentives: ["Free Welcome Drink","Buffet Breakfast","Private Beach Access"],
+                promo: "Spa Credit: ₱500 included"
+              }
+              ]
+            },
+            {
+              id: "mount-apo",
+              name: "Mount Apo",
+              region: "Davao",
+              coordinates: [6.9875, 125.2710],
+              tagline: "Roof of the Philippines",
+              description: "The highest peak in the Philippines at 2,954 meters above sea level, straddling Davao del Sur and North Cotabato. A protected natural park and habitat for the rare Philippine eagle.",
+              pros: [
+                "Highest peak in the Philippines — ultimate mountaineering challenge",
+                "Stunning summit crater lake and sulfur vents",
+                "Home to the Philippine Eagle and rare endemic flora",
+                "Three trail options for varying difficulty levels"
+              ],
+              cons: [
+                "Requires multiple-day trek (3–5 days round trip)",
+                "Requires DENR permit and registered local guide",
+                "Physically demanding — previous mountaineering experience recommended",
+                "Weather unpredictable; summit frequently clouded over"
+              ],
+              bestMonths: ["March","April","May","October","November"],
+              openingTime: "6:00 AM",
+              closingTime: "12:00 PM",
+              contactNumber: "+63 82 221 6228",
+              contactEmail: "mountapo.pamp@denr.gov.ph",
+              googleMapsEmbedUrl: "https://maps.google.com/maps?q=Mount+Apo+Davao+Philippines&output=embed",
+              googleMapsLink: "https://maps.google.com/?q=Mount+Apo,+Davao,+Philippines",
+              address: "Kidapawan, North Cotabato / Santa Cruz, Davao del Sur, Philippines",
+              entranceFee: { adult: 400, child: 200, foreign: 600 },
+              promos: [],
+              activities: ["Mountain Trekking", "Camping", "Birdwatching", "Photography", "Nature Study"],
+              heroColor: "#558B2F",
+              images: [
+                "assets/spots/Mount Apo/312151445_5687380961320732_555239673272060157_n.jpg",
+                "assets/spots/Mount Apo/Mount-Apo-National-Park---1-Day-Tour-2e421422-474c-4e3f-ad25-e40b96895529.webp",
+                "assets/spots/Mount Apo/mount-apo.jpg",
+                "assets/spots/Mount Apo/Mt-Apo-2.webp",
+                "assets/spots/Mount Apo/Mt-Apo-Natural-Park-Philippines.jpg"
+              ],
+              nearbyStays: [
+                { 
+                name: "Camp Sabros", 
+                type: "Camp", distance: "15 km away", rating: 4.4, price: "₱1,500/night",
+                email: "reservations@campsabros.com",
+                phone: "+63 9874449434",
+                incentives: ["Bonfire Setup","Marshmallow Kit","Star Gazing Map"],
+                promo: "Outdoor Adventure Promo"
+              },
+                { 
+                name: "Agong House", 
+                type: "Guesthouse", distance: "12 km away", rating: 4.2, price: "₱1,200/night",
+                email: "reservations@agonghouse.com",
+                phone: "+63 9881872389",
+                incentives: ["Local Tour Discount","Home-cooked Breakfast","Personal Concierge"],
+                promo: "Refer a Friend: ₱200 off"
+              },
+                { 
+                name: "Apo Highlands Resort", 
+                type: "Resort", distance: "18 km away", rating: 4.3, price: "₱2,500/night",
+                email: "reservations@apohighlandsresort.com",
+                phone: "+63 9600708717",
+                incentives: ["Free Welcome Drink","Buffet Breakfast","Private Beach Access"],
+                promo: "Spa Credit: ₱500 included"
+              },
+                { 
+                name: "Davao Digos Condotel", 
+                type: "Condo", distance: "25 km away", rating: 4.1, price: "₱1,800/night",
+                email: "reservations@davaodigoscondotel.com",
+                phone: "+63 9830156804",
+                incentives: ["Complimentary Gym","Free High-speed WiFi","Late Check-out (2PM)"],
+                promo: "Early Bird: 15% off"
+              },
+                { 
+                name: "Kapatagan Glamping", 
+                type: "Glamping", distance: "14 km away", rating: 4.6, price: "₱2,200/night",
+                email: "reservations@kapataganglamping.com",
+                phone: "+63 9976154842",
+                incentives: ["Luxury Tent Setup","Breakfast in Bed","Private Fire Pit"],
+                promo: "Glamp-out Special"
+              }
+              ]
+            },
+            {
+              id: "intramuros",
+              name: "Intramuros",
+              region: "Manila",
+              coordinates: [14.5890, 120.9741],
+              tagline: "The walled city at the heart of Manila",
+              description: "A 16th-century Spanish fortified city within Manila, featuring cobblestone streets, heritage churches, Fort Santiago, and the iconic Rizal Shrine. The historic heart of the Philippines.",
+              pros: [
+                "Rich 450-year history of Spanish colonial architecture",
+                "Fort Santiago — emotional and educational Rizal shrine",
+                "Fun bamboo bicycle tours through the cobblestone streets",
+                "Centrally located — easy to combine with Binondo (Chinatown) food tour"
+              ],
+              cons: [
+                "Located in central Manila — heavy traffic and urban noise",
+                "Some heritage structures still under restoration",
+                "Can feel touristy — many souvenir shops targeting visitors",
+                "Best to avoid during midday heat in summer months"
+              ],
+              bestMonths: ["November","December","January","February","March"],
+              openingTime: "8:00 AM",
+              closingTime: "6:00 PM",
+              contactNumber: "+63 2 8527 2961",
+              contactEmail: "tourism@intramuros.gov.ph",
+              googleMapsEmbedUrl: "https://maps.google.com/maps?q=Intramuros+Manila+Philippines&output=embed",
+              googleMapsLink: "https://maps.google.com/?q=Intramuros,+Manila,+Philippines",
+              address: "Intramuros, Manila, Metro Manila, Philippines",
+              entranceFee: { adult: 75, child: 50, foreign: 75 },
+              promos: [{ title: "Bamboo Bike Tour Combo", description: "Bundled entrance + bamboo bicycle tour for ₱350 per person (walk-in rate). Ask at the gate.", validUntil: "Ongoing" }],
+              activities: ["Heritage Walking Tour", "Bamboo Bike Tour", "Museum Visit", "Photography", "Horse Carriage Ride"],
+              heroColor: "#C62828",
+              images: [
+                "assets/spots/Intramuros/Intramuros.jpg",
+                "assets/spots/Intramuros/02a9cc2ff464e5fee518642d0a787f94e0da4798-1600x1066.jpg",
+                "assets/spots/Intramuros/dgj8o9bpibextqrdldio.jpg",
+                "assets/spots/Intramuros/DSC_5200.jpg",
+                "assets/spots/Intramuros/Frame-96-1.png"
+              ],
+              nearbyStays: [
+                { 
+                name: "The Bayleaf Intramuros", 
+                type: "Hotel", distance: "On-site", rating: 4.7, price: "₱4,500/night",
+                email: "reservations@thebayleafintramuros.com",
+                phone: "+63 9139805563",
+                incentives: ["Complimentary Gym","Free High-speed WiFi","Late Check-out (2PM)"],
+                promo: "Early Bird: 15% off"
+              },
+                { 
+                name: "White Knight Hotel", 
+                type: "Hotel", distance: "On-site", rating: 4.2, price: "₱2,200/night",
+                email: "reservations@whiteknighthotel.com",
+                phone: "+63 9501199685",
+                incentives: ["Complimentary Gym","Free High-speed WiFi","Late Check-out (2PM)"],
+                promo: "Weekend Stay Special"
+              },
+                { 
+                name: "Manila Hotel", 
+                type: "Hotel", distance: "1.0 km away", rating: 4.6, price: "₱6,500/night",
+                email: "reservations@manilahotel.com",
+                phone: "+63 9446039287",
+                incentives: ["Complimentary Gym","Free High-speed WiFi","Late Check-out (2PM)"],
+                promo: "Early Bird: 15% off"
+              },
+                { 
+                name: "Sun Star Grand Hotel", 
+                type: "Hotel", distance: "1.5 km away", rating: 4.1, price: "₱1,800/night",
+                email: "reservations@sunstargrandhotel.com",
+                phone: "+63 9448099282",
+                incentives: ["Complimentary Gym","Free High-speed WiFi","Late Check-out (2PM)"],
+                promo: "Early Bird: 15% off"
+              },
+                { 
+                name: "Red Planet Manila Binondo", 
+                type: "Hotel", distance: "2.0 km away", rating: 4.3, price: "₱1,500/night",
+                email: "reservations@redplanetmanilabinondo.com",
+                phone: "+63 9994106298",
+                incentives: ["Complimentary Gym","Free High-speed WiFi","Late Check-out (2PM)"],
+                promo: "Early Bird: 15% off"
+              }
+              ]
+            },
+            {
+              id: "camiguin-island",
+              name: "Camiguin Island",
+              region: "Misamis Oriental",
+              coordinates: [9.1720, 124.7285],
+              tagline: "The island born of fire",
+              description: "A tiny volcanic island with more volcanoes per square kilometer than any other island in the world. Famous for white island sandbar, sunken cemetery, waterfalls, and the best lanzones fruit in the Philippines.",
+              pros: [
+                "Most volcanoes per square kilometer of any island globally",
+                "White Island — a pristine uninhabited sandbar off the coast",
+                "Sunken cemetery — unique underwater grave markers from 1871 eruption",
+                "Refreshing natural hot and cold springs side by side"
+              ],
+              cons: [
+                "Small island — limited accommodation options",
+                "Ferry-dependent access from Balingoan, Misamis Oriental",
+                "White Island gets submerged during high tide",
+                "Limited nightlife compared to Siargao or Boracay"
+              ],
+              bestMonths: ["March","April","May","June","October","November"],
+              openingTime: "Open",
+              closingTime: "5:00 PM",
+              contactNumber: "+63 88 387 0173",
+              contactEmail: "camiguin.tourism@gmail.com",
+              googleMapsEmbedUrl: "https://maps.google.com/maps?q=Camiguin+Island+Philippines&output=embed",
+              googleMapsLink: "https://maps.google.com/?q=Camiguin+Island,+Philippines",
+              address: "Mambajao, Camiguin Island, Misamis Oriental, Philippines",
+              entranceFee: { adult: 50, child: 25, foreign: 100 },
+              promos: [],
+              activities: ["White Island Visit", "Snorkeling over Sunken Cemetery", "Waterfall Hopping", "Hot Spring Dip", "Volcano Trekking"],
+              heroColor: "#6A1B9A",
+              images: [
+                "assets/spots/Camiguin Island/Camiguin-Travel-Guide-_-White-Island--scaled.jpeg",
+                "assets/spots/Camiguin Island/20230806_151125.webp",
+                "assets/spots/Camiguin Island/ed887653935202632481ceab29110ed8876.webp",
+                "assets/spots/Camiguin Island/oqv2wglqikoiystgompx.jpg",
+                "assets/spots/Camiguin Island/things+to+do+in+camiguinn.webp"
+              ],
+              nearbyStays: [
+                { 
+                name: "Balai sa Baibai", 
+                type: "Resort", distance: "3.5 km away", rating: 4.8, price: "₱4,800/night",
+                email: "reservations@balaisabaibai.com",
+                phone: "+63 9258611327",
+                incentives: ["Free Welcome Drink","Buffet Breakfast","Private Beach Access"],
+                promo: "Spa Credit: ₱500 included"
+              },
+                { 
+                name: "Nouveau Resort", 
+                type: "Resort", distance: "4.0 km away", rating: 4.7, price: "₱6,500/night",
+                email: "reservations@nouveauresort.com",
+                phone: "+63 9606650660",
+                incentives: ["Free Welcome Drink","Buffet Breakfast","Private Beach Access"],
+                promo: "20% off for 4+ nights"
+              },
+                { 
+                name: "Volcan Beach Eco Retreat", 
+                type: "Resort", distance: "5.5 km away", rating: 4.6, price: "₱3,200/night",
+                email: "reservations@volcanbeachecoretreat.com",
+                phone: "+63 9255488069",
+                incentives: ["Free Welcome Drink","Buffet Breakfast","Private Beach Access"],
+                promo: "Spa Credit: ₱500 included"
+              },
+                { 
+                name: "Secret Cove Beach Resort", 
+                type: "Resort", distance: "4.5 km away", rating: 4.4, price: "₱2,100/night",
+                email: "reservations@secretcovebeachresort.com",
+                phone: "+63 9473463694",
+                incentives: ["Free Welcome Drink","Buffet Breakfast","Private Beach Access"],
+                promo: "20% off for 4+ nights"
+              },
+                { 
+                name: "Bintana sa Paraiso", 
+                type: "Resort", distance: "6.0 km away", rating: 4.9, price: "₱5,500/night",
+                email: "reservations@bintanasaparaiso.com",
+                phone: "+63 9130715063",
+                incentives: ["Free Welcome Drink","Buffet Breakfast","Private Beach Access"],
+                promo: "Spa Credit: ₱500 included"
+              }
+              ]
+            }
+        ];
+
+        let map = null;
+        let markers = [];
+        let visitedSpots = JSON.parse(localStorage.getItem('lakbay_visited_spots')) || [];
+        let currentSpot = null;
+        let currentImageIndex = 0;
+
+        // Init
+        document.addEventListener('DOMContentLoaded', () => {
+            initPassport();
+            renderPassportGrid();
+            
+            // Add keyboard nav
+            document.addEventListener('keydown', (e) => {
+                if(!document.getElementById('scene-panel').classList.contains('open')) return;
+                if(e.key === 'Escape') closePanel();
+                if(e.key === 'ArrowRight') nextSpot();
+                if(e.key === 'ArrowLeft') prevSpot();
+            });
+
+            // Mobile swipe support (simple touch events)
+            let touchstartX = 0;
+            const panel = document.getElementById('scene-panel');
+            panel.addEventListener('touchstart', e => touchstartX = e.changedTouches[0].screenX, {passive: true});
+            panel.addEventListener('touchend', e => {
+                if(e.changedTouches[0].screenX - touchstartX > 50) closePanel();
+            }, {passive: true});
+        });
+
+        // Audio Context for stamp sound
+        const playStampSound = () => {
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(800, ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(100, ctx.currentTime + 0.1);
+                gain.gain.setValueAtTime(0.5, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.1);
+                osc.start();
+                osc.stop(ctx.currentTime + 0.1);
+            } catch(e) {}
+        };
+
+        // Transition logic — called from Three.js module
+        function startAdventure() {
+            const fade = document.getElementById('white-fade');
+            fade.style.opacity = '1';
+            
+            setTimeout(() => {
+                document.getElementById('scene-globe').classList.remove('active');
+                document.getElementById('scene-map').classList.add('active');
+                fade.style.opacity = '0';
+                if (!map) initMap();
+                // Signal Three.js module to start mini character
+                if (window.initMiniCharacter) window.initMiniCharacter();
+                // Dispose globe scene
+                if (window.disposeGlobeScene) window.disposeGlobeScene();
+            }, 800);
+        }
+
+        function initMap() {
+            map = L.map('map', { 
+                zoomControl: false,
+                attributionControl: false 
+            }).setView([12.8797, 121.7740], 6);
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+                attribution: '© OpenStreetMap contributors, © CARTO'
+            }).addTo(map);
+
+            SPOTS.forEach((spot, index) => {
+                const iconHtml = `
+                    <div class="custom-marker" style="animation-delay: ${index * 100}ms;" onclick="openSpot(${index})" tabindex="0" role="button" aria-label="${spot.name}, ${spot.region} - Click to explore">
+                        <div class="marker-pin" style="background: ${spot.heroColor};">
+                            <!-- Tiny character face -->
+                            <svg class="marker-icon" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+                                <circle cx="50" cy="50" r="45" fill="#F5E6C8" />
+                                <circle cx="35" cy="45" r="8" fill="#5C3D1E" />
+                                <circle cx="65" cy="45" r="8" fill="#5C3D1E" />
+                                <path d="M 40 65 Q 50 75 60 65" stroke="#5C3D1E" stroke-width="6" fill="none" stroke-linecap="round"/>
+                            </svg>
+                        </div>
+                    </div>
+                `;
+
+                const icon = L.divIcon({
+                    className: 'clear-default-icon',
+                    html: iconHtml,
+                    iconSize: [40, 50],
+                    iconAnchor: [20, 50],
+                    popupAnchor: [0, -50]
+                });
+
+                const marker = L.marker(spot.coordinates, { icon }).addTo(map);
+                
+                const tooltipHtml = `
+                    <div class="custom-tooltip">
+                        <h3>${spot.name}</h3>
+                        <p>${spot.region}</p>
+                    </div>
+                `;
+                marker.bindPopup(tooltipHtml, { closeButton: false, offset: [0, -30] });
+                
+                marker.on('mouseover', function() { this.openPopup(); });
+                marker.on('mouseout', function() { this.closePopup(); });
+                
+                markers.push(marker);
+            });
+        }
+
+        // Detail Panel Logic
+        function openSpot(index) {
+            const spot = SPOTS[index];
+            
+            // Map state
+            const mapScene = document.getElementById('scene-map');
+            mapScene.classList.add('panel-open');
+            setTimeout(() => { map.invalidateSize(); map.setView(spot.coordinates, 8); }, 400);
+
+            // Sound
+            playStampSound();
+
+            currentSpot = spot;
+            currentImageIndex = 0;
+
+            // Populate data
+            document.documentElement.style.setProperty('--hero-color', spot.heroColor);
+            document.getElementById('panel-hero').style.borderBottomColor = spot.heroColor;
+            document.getElementById('panel-title').textContent = spot.name;
+            document.getElementById('panel-region').textContent = spot.region;
+            document.getElementById('panel-region').style.background = spot.heroColor;
+            document.getElementById('panel-tagline').textContent = spot.tagline;
+            document.getElementById('panel-desc').textContent = spot.description;
+            
+            // Setup Carousel
+            const carousel = document.getElementById('panel-carousel');
+            const dotsContainer = document.getElementById('carousel-dots');
+            carousel.innerHTML = '';
+            dotsContainer.innerHTML = '';
+            
+            spot.images.forEach((imgSrc, i) => {
+                const img = document.createElement('img');
+                img.src = imgSrc;
+                img.alt = `${spot.name} Image ${i + 1}`;
+                carousel.appendChild(img);
+                
+                const dot = document.createElement('div');
+                dot.className = `dot ${i === 0 ? 'active' : ''}`;
+                dot.onclick = () => goToImage(i);
+                dotsContainer.appendChild(dot);
+            });
+            updateCarouselPosition();
+            
+            document.getElementById('stat-hours').textContent = spot.openingTime + ' - ' + spot.closingTime;
+            
+            const numMonths = spot.bestMonths.length;
+            document.getElementById('stat-season').textContent = numMonths > 1 ? `${spot.bestMonths[0].substring(0,3)} - ${spot.bestMonths[numMonths-1].substring(0,3)}` : spot.bestMonths[0];
+            
+            document.getElementById('stat-price').textContent = spot.entranceFee.adult > 0 ? `From ₱${spot.entranceFee.adult}` : 'Free Entry';
+
+            // Pros/Cons
+            const buildList = (arr, isPro) => arr.map(item => `
+                <div class="list-card ${isPro ? 'pro-card' : 'con-card'}">
+                    <svg class="list-icon" viewBox="0 0 24 24" fill="${isPro ? '#2E7D32' : '#F57C00'}">
+                        ${isPro ? '<path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>' : '<path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/>'}
+                    </svg>
+                    <div class="list-text">${item}</div>
+                </div>
+            `).join('');
+
+            document.getElementById('pros-container').innerHTML = buildList(spot.pros, true);
+            document.getElementById('cons-container').innerHTML = buildList(spot.cons, false);
+
+            // Months chart
+            const allMonths = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+            const fullMonths = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+            const monthHtml = allMonths.map((m, i) => {
+                const isBest = spot.bestMonths.includes(fullMonths[i]);
+                return `<div class="month-pill" style="background: ${isBest ? spot.heroColor : '#E0E0E0'}">${m}</div>`;
+            }).join('');
+            document.getElementById('months-chart').innerHTML = monthHtml;
+
+            // Details
+            document.getElementById('det-open').textContent = spot.openingTime;
+            document.getElementById('det-close').textContent = spot.closingTime;
+            document.getElementById('det-phone').textContent = spot.contactNumber;
+            document.getElementById('det-phone').href = 'tel:' + spot.contactNumber.replace(/\s/g, '');
+            document.getElementById('det-email').textContent = spot.contactEmail;
+            document.getElementById('det-email').href = 'mailto:' + spot.contactEmail;
+
+            // Fees
+            document.getElementById('fee-adult').textContent = spot.entranceFee.adult > 0 ? `₱${spot.entranceFee.adult}` : 'Free';
+            document.getElementById('fee-child').textContent = spot.entranceFee.child > 0 ? `₱${spot.entranceFee.child}` : 'Free';
+            document.getElementById('fee-foreign').textContent = spot.entranceFee.foreign > 0 ? `₱${spot.entranceFee.foreign}` : 'Free';
+
+            // Promos
+            const promoHtml = spot.promos.map(p => `
+                <div class="promo-card">
+                    <div class="promo-badge" style="background: ${spot.heroColor}">PROMO</div>
+                    <div class="promo-title" style="color: ${spot.heroColor}">${p.title}</div>
+                    <div class="promo-desc">${p.description}</div>
+                    <div class="promo-valid">Valid until: ${p.validUntil}</div>
+                </div>
+            `).join('');
+            document.getElementById('promo-container').innerHTML = promoHtml;
+
+            // Activities
+            const actHtml = spot.activities.map(a => `<div class="activity-chip" style="background: ${spot.heroColor}20; color: ${spot.heroColor}; border-color: ${spot.heroColor}50">${a}</div>`).join('');
+            document.getElementById('activities-container').innerHTML = actHtml;
+
+            // Embeds (clean map without UI)
+            document.getElementById('gmap-container').innerHTML = `
+                <div style="width: 100%; height: 250px; overflow: hidden; border-radius: 16px; position: relative; border: 3px solid var(--color-bg);">
+                    <iframe src="${spot.googleMapsEmbedUrl}" 
+                            style="border:0; width: 100%; height: 400px; position: absolute; top: -75px; left: 0;" 
+                            allowfullscreen loading="lazy" title="Map of ${spot.name}"></iframe>
+                </div>`;
+            
+            // Nearby Stays
+            if (spot.nearbyStays) {
+                const staysHtml = spot.nearbyStays.map((stay, stayIdx) => `
+                    <div class="stay-card">
+                        <div class="stay-info">
+                            <h4>${stay.name}</h4>
+                            <div class="stay-meta">
+                                <span>🏨 ${stay.type}</span>
+                                <span>📍 ${stay.distance}</span>
+                                <span class="stay-rating">⭐ ${stay.rating}</span>
+                            </div>
+                            <div class="stay-price">${stay.price}</div>
+                        </div>
+                        <button class="stay-btn" onclick="openBookingModal(${stayIdx})">Book</button>
+                    </div>
+                `).join('');
+                document.getElementById('stays-container').innerHTML = staysHtml;
+            }
+
+            // Show Panel
+            document.getElementById('scene-panel').classList.add('open');
+            document.getElementById('scene-panel').scrollTop = 0;
+
+            // Animate lists
+            setTimeout(() => {
+                document.querySelectorAll('.list-card').forEach((el, i) => {
+                    setTimeout(() => el.classList.add('show'), i * 50);
+                });
+            }, 300);
+
+            markVisited(spot.id);
+            // Trigger mini character jump animation
+            if (window.triggerMiniJump) window.triggerMiniJump(spot.coordinates);
+        }
+
+        function closePanel() {
+            document.getElementById('scene-panel').classList.remove('open');
+            document.getElementById('scene-map').classList.remove('panel-open');
+            setTimeout(() => { map.invalidateSize(); }, 400);
+        }
+
+        function nextSpot() {
+            if (!currentSpot) return;
+            const idx = SPOTS.findIndex(s => s.id === currentSpot.id);
+            const nextIdx = (idx + 1) % SPOTS.length;
+            openSpot(nextIdx);
+        }
+
+        function prevSpot() {
+            if (!currentSpot) return;
+            const idx = SPOTS.findIndex(s => s.id === currentSpot.id);
+            const prevIdx = (idx - 1 + SPOTS.length) % SPOTS.length;
+            openSpot(prevIdx);
+        }
+
+        // Passport Logic
+        function initPassport() {
+            try {
+                const saved = localStorage.getItem('lakbay_visited_spots');
+                if (saved) visitedSpots = JSON.parse(saved);
+            } catch(e) {}
+            updatePassportUI();
+        }
+
+        function togglePassport() {
+            document.getElementById('passport-bar').classList.toggle('expanded');
+        }
+
+        function markVisited(id) {
+            if (!visitedSpots.includes(id)) {
+                visitedSpots.push(id);
+                try { localStorage.setItem('lakbay_visited_spots', JSON.stringify(visitedSpots)); } catch(e) {}
+                playStampSound();
+                updatePassportUI();
+                renderPassportGrid(); // re-render to trigger stamp animation
+                checkWinCondition();
+            }
+        }
+
+        function updatePassportUI() {
+            document.getElementById('passport-text').textContent = `${visitedSpots.length} / ${SPOTS.length} Explored`;
+        }
+
+        function renderPassportGrid() {
+            const grid = document.getElementById('passport-grid');
+            grid.innerHTML = SPOTS.map(spot => {
+                const isVisited = visitedSpots.includes(spot.id);
+                return `
+                    <div class="stamp-slot ${isVisited ? 'stamped' : ''}" style="border-color: ${isVisited ? spot.heroColor : ''}">
+                        <svg class="stamp-icon" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+                            <circle cx="50" cy="50" r="45" fill="none" stroke="${isVisited ? spot.heroColor : '#999'}" stroke-width="5" stroke-dasharray="10 5" />
+                            <!-- Abstract mountain shape inside stamp -->
+                            <path d="M 20 70 L 40 40 L 60 60 L 80 30 L 80 70 Z" fill="${isVisited ? spot.heroColor : '#999'}" opacity="0.6" />
+                        </svg>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // Champion Logic
+        function checkWinCondition() {
+            if (visitedSpots.length === SPOTS.length) {
+                setTimeout(() => {
+                    document.getElementById('scene-champion').classList.add('active');
+                    playChampSound();
+                    
+                    // Initialize 3D champ char if not already
+                    if (window.initChampCharacter && !window.champInitialized) {
+                        window.initChampCharacter();
+                        window.champInitialized = true;
+                    }
+                    createConfetti();
+                }, 800);
+            }
+        }
+
+        function createConfetti() {
+            const colors = ['#F5A623', '#C0392B', '#1565C0', '#2E7D32', '#6A1B9A'];
+            const container = document.getElementById('scene-champion');
+            for(let i = 0; i < 50; i++) {
+                const conf = document.createElement('div');
+                conf.className = 'confetti';
+                conf.style.left = Math.random() * 100 + 'vw';
+                conf.style.background = colors[Math.floor(Math.random() * colors.length)];
+                conf.style.animationDuration = (Math.random() * 2 + 1) + 's';
+                conf.style.animationDelay = (Math.random() * 1) + 's';
+                container.appendChild(conf);
+            }
+        }
+
+        function shareWin() {
+            if (navigator.share) {
+                navigator.share({
+                    title: 'Lakbay Pilipinas Champion!',
+                    text: 'I just explored all 12 Philippines tourist spots on Lakbay Pilipinas! 🌏🏆',
+                    url: window.location.href
+                });
+            } else {
+                alert('Copied to clipboard: "I just explored all 12 Philippines tourist spots on Lakbay Pilipinas!"');
+            }
+        }
+
+        function resetGame() {
+            visitedSpots = [];
+            localStorage.removeItem('lakbay_visited_spots');
+            document.getElementById('scene-champion').classList.remove('active');
+            updatePassportUI();
+            renderPassportGrid();
+            closePanel();
+            document.getElementById('scene-map').classList.remove('active');
+            document.getElementById('scene-globe').classList.add('active');
+            // Reinit globe scene
+            if (window.initGlobeScene) window.initGlobeScene();
+        }
+
+        // --- Carousel Logic ---
+        function prevImage() {
+            if (!currentSpot) return;
+            currentImageIndex = (currentImageIndex - 1 + currentSpot.images.length) % currentSpot.images.length;
+            updateCarouselPosition();
+        }
+
+        function nextImage() {
+            if (!currentSpot) return;
+            currentImageIndex = (currentImageIndex + 1) % currentSpot.images.length;
+            updateCarouselPosition();
+        }
+
+        function goToImage(index) {
+            currentImageIndex = index;
+            updateCarouselPosition();
+        }
+
+        // --- Auth Logic ---
+        let currentUser = null;
+
+        function initAuth() {
+            const savedUser = localStorage.getItem('lakbay_current_user');
+            if (savedUser) {
+                try {
+                    currentUser = JSON.parse(savedUser);
+                } catch(e) {}
+            }
+            updateAuthUI();
+        }
+
+        function openAuthModal() {
+            document.getElementById('auth-modal').classList.add('active');
+        }
+
+        function closeAuthModal() {
+            document.getElementById('auth-modal').classList.remove('active');
+        }
+
+        function switchAuthView(view) {
+            document.getElementById('login-view').classList.toggle('active', view === 'login');
+            document.getElementById('register-view').classList.toggle('active', view === 'register');
+        }
+
+        function handleAuth(type) {
+            if (type === 'login') {
+                const user = document.getElementById('login-user').value;
+                const pass = document.getElementById('login-pass').value;
+                
+                const users = JSON.parse(localStorage.getItem('lakbay_users') || '[]');
+                const found = users.find(u => u.username === user && u.password === pass);
+                
+                if (found) {
+                    if (!found.bookings) found.bookings = [];
+                    currentUser = found;
+                    localStorage.setItem('lakbay_current_user', JSON.stringify(found));
+                    closeAuthModal();
+                    updateAuthUI();
+                    showToast(`Welcome back, ${user}!`);
+                } else {
+                    showToast("Invalid username or password.");
+                }
+            } else if (type === 'register') {
+                const user = document.getElementById('reg-user').value;
+                const pass = document.getElementById('reg-pass').value;
+                const confirm = document.getElementById('reg-pass-confirm').value;
+                
+                if (!user || !pass) {
+                    showToast("Please fill all fields.");
+                    return;
+                }
+                if (pass !== confirm) {
+                    showToast("Passwords do not match.");
+                    return;
+                }
+                
+                const users = JSON.parse(localStorage.getItem('lakbay_users') || '[]');
+                if (users.find(u => u.username === user)) {
+                    showToast("Username already exists.");
+                    return;
+                }
+                
+                const newUser = { username: user, password: pass, bookings: [] };
+                users.push(newUser);
+                localStorage.setItem('lakbay_users', JSON.stringify(users));
+                
+                currentUser = newUser;
+                localStorage.setItem('lakbay_current_user', JSON.stringify(newUser));
+                closeAuthModal();
+                updateAuthUI();
+                showToast(`Welcome to Lakbay Pilipinas, ${user}!`);
+            }
+        }
+
+        function logout() {
+            currentUser = null;
+            localStorage.removeItem('lakbay_current_user');
+            updateAuthUI();
+            showToast("Logged out successfully.");
+        }
+
+        function updateAuthUI() {
+            const container = document.getElementById('auth-status-container');
+            const passportBar = document.getElementById('passport-bar');
+            
+            if (currentUser) {
+                if (passportBar) passportBar.style.display = 'block';
+                const avatarContent = (currentUser.avatarUrl && currentUser.avatarUrl.trim() !== "") ? 
+                    `<img src="${currentUser.avatarUrl}" alt="Avatar">` : 
+                    currentUser.username[0].toUpperCase();
+                
+                container.innerHTML = `
+                    <div class="user-dropdown">
+                        <div class="user-profile" onclick="toggleDropdown()">
+                            <div class="user-name">${currentUser.username}</div>
+                            <div class="user-avatar" id="navbar-avatar">${avatarContent}</div>
+                        </div>
+                        <div id="user-dropdown-menu" class="dropdown-menu">
+                            <div class="dropdown-item" onclick="openAccountModal()">
+                                <span>⚙️</span> Account Settings
+                            </div>
+                            <div class="dropdown-item" onclick="openBookingsModal()">
+                                <span>📅</span> My Bookings
+                            </div>
+                            <div class="dropdown-item logout" onclick="logout()">
+                                <span>🚪</span> Logout
+                            </div>
+                        </div>
+                    </div>
+                `;
+            } else {
+                if (passportBar) passportBar.style.display = 'none';
+                container.innerHTML = `
+                    <button class="auth-status-btn" onclick="openAuthModal()">Login</button>
+                `;
+            }
+        }
+
+        function toggleDropdown() {
+            const menu = document.getElementById('user-dropdown-menu');
+            if (menu) menu.classList.toggle('active');
+        }
+
+        // Close dropdown when clicking outside
+        window.addEventListener('click', (e) => {
+            if (!e.target.closest('.user-dropdown')) {
+                const menu = document.getElementById('user-dropdown-menu');
+                if (menu) menu.classList.remove('active');
+            }
+        });
+
+        // Account Settings Logic
+        let tempAvatarData = null;
+
+        function openAccountModal() {
+            document.getElementById('settings-username').value = currentUser.username;
+            document.getElementById('settings-password').value = "";
+            document.getElementById('settings-avatar-url').value = currentUser.avatarUrl && !currentUser.avatarUrl.startsWith('data:') ? currentUser.avatarUrl : "";
+            tempAvatarData = currentUser.avatarUrl && currentUser.avatarUrl.startsWith('data:') ? currentUser.avatarUrl : null;
+            previewAvatar();
+            document.getElementById('account-modal').classList.add('active');
+            const menu = document.getElementById('user-dropdown-menu');
+            if (menu) menu.classList.remove('active');
+        }
+
+        function handleImageUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            // Validate type
+            const validTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'];
+            if (!validTypes.includes(file.type)) {
+                showToast("Invalid file type. Please upload JPG, PNG, GIF, or WEBP.");
+                return;
+            }
+
+            // Validate size (limit to 2MB to avoid localStorage issues)
+            if (file.size > 2 * 1024 * 1024) {
+                showToast("File too large. Max 2MB allowed.");
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                tempAvatarData = e.target.result;
+                document.getElementById('settings-avatar-url').value = ""; // Clear URL if file uploaded
+                previewAvatar();
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function closeAccountModal() {
+            document.getElementById('account-modal').classList.remove('active');
+            tempAvatarData = null;
+        }
+
+        function previewAvatar() {
+            const url = document.getElementById('settings-avatar-url').value;
+            const preview = document.getElementById('settings-avatar-preview');
+            
+            if (tempAvatarData) {
+                preview.innerHTML = `<img src="${tempAvatarData}" alt="Preview">`;
+            } else if (url && url.trim() !== "") {
+                preview.innerHTML = `<img src="${url}" alt="Preview">`;
+            } else {
+                const name = document.getElementById('settings-username').value || "U";
+                preview.innerHTML = name[0].toUpperCase();
+            }
+        }
+
+        function updateAccount() {
+            const newName = document.getElementById('settings-username').value;
+            const newPass = document.getElementById('settings-password').value;
+            const newAvatarUrl = document.getElementById('settings-avatar-url').value;
+            
+            if (!newName) {
+                showToast("Username cannot be empty.");
+                return;
+            }
+            
+            const users = JSON.parse(localStorage.getItem('lakbay_users') || '[]');
+            
+            if (newName !== currentUser.username) {
+                if (users.find(u => u.username === newName)) {
+                    showToast("Username already taken.");
+                    return;
+                }
+            }
+            
+            const oldUsername = currentUser.username;
+            currentUser.username = newName;
+            if (newPass && newPass.trim() !== "") currentUser.password = newPass;
+            
+            // Priority: Uploaded File > URL > Default
+            if (tempAvatarData) {
+                currentUser.avatarUrl = tempAvatarData;
+            } else if (newAvatarUrl && newAvatarUrl.trim() !== "") {
+                currentUser.avatarUrl = newAvatarUrl;
+            } else if (!newAvatarUrl) {
+                // If they cleared the URL and didn't upload a file, reset to default
+                currentUser.avatarUrl = "";
+            }
+            
+            const userIdx = users.findIndex(u => u.username === oldUsername);
+            if (userIdx !== -1) {
+                users[userIdx] = currentUser;
+                localStorage.setItem('lakbay_users', JSON.stringify(users));
+            }
+            
+            localStorage.setItem('lakbay_current_user', JSON.stringify(currentUser));
+            updateAuthUI();
+            closeAccountModal();
+            showToast("Account updated successfully!");
+        }
+
+        // Bookings History Logic
+        function openBookingsModal() {
+            const list = document.getElementById('booking-history-list');
+            const bookings = currentUser.bookings || [];
+            
+            if (bookings.length === 0) {
+                list.innerHTML = `<p style="text-align: center; color: var(--color-text-muted); padding: 40px 20px;">You haven't made any bookings yet. Start exploring the wonders of the Philippines!</p>`;
+            } else {
+                list.innerHTML = [...bookings].reverse().map(b => `
+                    <div class="booking-item">
+                        <h4>${b.stayName}</h4>
+                        <div class="booking-item-meta">
+                            <span>📍 ${b.spotName}</span>
+                            <span>📅 ${b.date}</span>
+                            <span>👥 ${b.guests} Guests</span>
+                            <span>🌙 ${b.nights} Nights</span>
+                            <span style="text-transform: uppercase;">💳 ${b.payment}</span>
+                        </div>
+                        <div class="booking-item-status">Confirmed</div>
+                    </div>
+                `).join('');
+            }
+            
+            document.getElementById('bookings-modal').classList.add('active');
+            const menu = document.getElementById('user-dropdown-menu');
+            if (menu) menu.classList.remove('active');
+        }
+
+        function closeBookingsModal() {
+            document.getElementById('bookings-modal').classList.remove('active');
+        }
+
+        function updateCarouselPosition() {
+            const carousel = document.getElementById('panel-carousel');
+            carousel.style.transform = `translateX(-${currentImageIndex * 100}%)`;
+            
+            const dots = document.querySelectorAll('.dot');
+            dots.forEach((dot, i) => {
+                dot.classList.toggle('active', i === currentImageIndex);
+            });
+        }
+
+        // --- Booking Modal Logic ---
+        function openBookingModal(stayIdx) {
+            if (!currentUser) {
+                openAuthModal();
+                showToast("Please log in to book a stay.");
+                return;
+            }
+            if (!currentSpot || !currentSpot.nearbyStays[stayIdx]) return;
+            const stay = currentSpot.nearbyStays[stayIdx];
+            
+            document.getElementById('modal-stay-name').textContent = stay.name;
+            document.getElementById('modal-stay-type').textContent = stay.type;
+            document.getElementById('modal-stay-email').textContent = stay.email;
+            document.getElementById('modal-stay-phone').textContent = stay.phone;
+            
+            // Incentives
+            const incList = document.getElementById('modal-incentives-list');
+            incList.innerHTML = stay.incentives.map(inc => `
+                <div class="incentive-item">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                    <span>${inc}</span>
+                </div>
+            `).join('');
+            
+            // Promo
+            document.getElementById('modal-promo').textContent = stay.promo;
+            
+            // Reset fields
+            document.getElementById('book-guests').value = 2;
+            document.getElementById('book-nights').value = 1;
+            document.getElementById('book-payment').selectedIndex = 0;
+            
+            document.getElementById('booking-modal').classList.add('active');
+        }
+
+        function closeBookingModal() {
+            document.getElementById('booking-modal').classList.remove('active');
+        }
+
+        function confirmBooking() {
+            if (!currentUser) {
+                openAuthModal();
+                showToast("Please log in to confirm your booking.");
+                return;
+            }
+            
+            const stayName = document.getElementById('modal-stay-name').textContent;
+            const guests = document.getElementById('book-guests').value;
+            const nights = document.getElementById('book-nights').value;
+            const payment = document.getElementById('book-payment').value;
+            
+            const booking = {
+                id: Date.now(),
+                stayName,
+                spotName: currentSpot ? currentSpot.name : "Unknown Destination",
+                guests,
+                nights,
+                payment,
+                date: new Date().toLocaleDateString(),
+                status: 'Confirmed'
+            };
+            
+            if (!currentUser.bookings) currentUser.bookings = [];
+            currentUser.bookings.push(booking);
+            
+            // Update in all users list
+            const users = JSON.parse(localStorage.getItem('lakbay_users') || '[]');
+            const userIdx = users.findIndex(u => u.username === currentUser.username);
+            if (userIdx !== -1) {
+                users[userIdx] = currentUser;
+                localStorage.setItem('lakbay_users', JSON.stringify(users));
+            }
+            
+            localStorage.setItem('lakbay_current_user', JSON.stringify(currentUser));
+            
+            closeBookingModal();
+            showToast(`Successfully booked ${stayName}! Check "My Bookings" for details.`);
+        }
+
+        function showToast(message) {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = 'toast';
+            toast.innerHTML = `
+                <div class="toast-icon">✓</div>
+                <div class="toast-message">${message}</div>
+            `;
+            container.appendChild(toast);
+            
+            // Trigger animation
+            setTimeout(() => toast.classList.add('active'), 10);
+            
+            // Remove after 4s
+            setTimeout(() => {
+                toast.classList.remove('active');
+                setTimeout(() => toast.remove(), 400);
+            }, 4000);
+        }
+    </script>
+
+    <!-- Three.js 3D Globe & Character Module -->
+    <script type="module">
+        import * as THREE from 'three';
+        import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // ============ GLOBE SCENE ============
+        let globeRenderer, globeScene, globeCamera, globeControls;
+        let globeCharacter, globeMesh, phPin, globeClock;
+        let globeAnimId = null;
+        let characterLoaded = null; // cached GLTF scene
+
+        const PH_LAT = 12.88, PH_LON = 121.77;
+
+        function latLonToVec3(lat, lon, radius) {
+            const phi = (90 - lat) * (Math.PI / 180);
+            const theta = (lon + 180) * (Math.PI / 180);
+            return new THREE.Vector3(
+                -radius * Math.sin(phi) * Math.cos(theta),
+                radius * Math.cos(phi),
+                radius * Math.sin(phi) * Math.sin(theta)
+            );
+        }
+
+        function getCharScale() {
+            return window.innerWidth <= 480 ? 0.08 : window.innerWidth <= 768 ? 0.12 : 0.16;
+        }
+
+        function initGlobeScene() {
+            const canvas = document.getElementById('globe-canvas');
+            if (!canvas) return;
+
+            globeClock = new THREE.Clock();
+            globeScene = new THREE.Scene();
+            globeScene.background = new THREE.Color('#F5E6C8');
+
+            // Camera
+            globeCamera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+            globeCamera.position.set(0, 1.5, 9);
+
+            // Renderer
+            globeRenderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+            globeRenderer.setSize(window.innerWidth, window.innerHeight);
+            globeRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            globeRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+            globeRenderer.toneMappingExposure = 1.2;
+
+            // Lighting — warm, clay-like
+            const ambient = new THREE.AmbientLight(0xFFF5E1, 0.6);
+            globeScene.add(ambient);
+
+            const hemi = new THREE.HemisphereLight(0x87CEEB, 0xF5E6C8, 0.5);
+            globeScene.add(hemi);
+
+            const dirLight = new THREE.DirectionalLight(0xFFFFFF, 1.2);
+            dirLight.position.set(5, 8, 5);
+            globeScene.add(dirLight);
+
+            const rimLight = new THREE.DirectionalLight(0xF5A623, 0.4);
+            rimLight.position.set(-5, 2, -5);
+            globeScene.add(rimLight);
+
+            // Globe
+            const globeGeom = new THREE.SphereGeometry(1.5, 64, 64);
+            const textureLoader = new THREE.TextureLoader();
+            const earthTex = textureLoader.load('https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg');
+            earthTex.colorSpace = THREE.SRGBColorSpace;
+
+            globeMesh = new THREE.Mesh(globeGeom, new THREE.MeshStandardMaterial({
+                map: earthTex,
+                roughness: 0.75,
+                metalness: 0.05,
+            }));
+            globeScene.add(globeMesh);
+
+            // Atmosphere glow ring
+            const glowGeom = new THREE.SphereGeometry(1.56, 64, 64);
+            const glowMat = new THREE.MeshBasicMaterial({
+                color: 0x87CEEB,
+                transparent: true,
+                opacity: 0.12,
+                side: THREE.BackSide
+            });
+            globeScene.add(new THREE.Mesh(glowGeom, glowMat));
+
+            // Philippines Pin
+            createPhPin();
+
+            // Load Character
+            const loader = new GLTFLoader();
+            loader.load('assets/models/Player.glb', (gltf) => {
+                globeCharacter = gltf.scene;
+                const s = getCharScale();
+                globeCharacter.scale.set(s, s, s);
+                globeCharacter.position.set(0, 1.55, 0);
+                globeScene.add(globeCharacter);
+                characterLoaded = gltf.scene.clone(true);
+                
+                // Print bone names for debugging
+                console.log('--- Globe Character Bones ---');
+                globeCharacter.traverse(child => {
+                    if (child.isBone) console.log('Bone:', child.name);
+                });
+            }, undefined, (err) => {
+                console.warn('Could not load Player.glb:', err);
+            });
+
+            // Controls
+            globeControls = new OrbitControls(globeCamera, canvas);
+            globeControls.enableDamping = true;
+            globeControls.dampingFactor = 0.05;
+            globeControls.enablePan = false;
+            globeControls.minDistance = 3;
+            globeControls.maxDistance = 8;
+            globeControls.autoRotate = true;
+            globeControls.autoRotateSpeed = 1.5;
+            globeControls.target.set(0, 0, 0);
+
+            // Raycasting for PH pin click
+            const raycaster = new THREE.Raycaster();
+            const pointer = new THREE.Vector2();
+
+            canvas.addEventListener('click', (e) => {
+                const rect = canvas.getBoundingClientRect();
+                pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+                pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+                raycaster.setFromCamera(pointer, globeCamera);
+                const hits = raycaster.intersectObject(phPin, true);
+                if (hits.length > 0) {
+                    // Zoom camera toward PH then transition
+                    globeControls.autoRotate = false;
+                    const phPos = latLonToVec3(PH_LAT, PH_LON, 1.5);
+                    const targetCamPos = phPos.clone().normalize().multiplyScalar(3);
+                    targetCamPos.y += 0.5;
+                    animateCameraTo(targetCamPos, phPos, () => {
+                        startAdventure();
+                    });
+                }
+            });
+
+            // Hover cursor
+            canvas.addEventListener('mousemove', (e) => {
+                const rect = canvas.getBoundingClientRect();
+                pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+                pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+                raycaster.setFromCamera(pointer, globeCamera);
+                const hits = raycaster.intersectObject(phPin, true);
+                canvas.style.cursor = hits.length > 0 ? 'pointer' : 'grab';
+            });
+
+            // Resize handler
+            window.addEventListener('resize', onGlobeResize);
+            onGlobeResize(); // Initial setup for offset
+
+            // Start render loop
+            animateGlobe();
+        }
+
+        function createPhPin() {
+            const pinGroup = new THREE.Group();
+
+            // Pin pole
+            const poleGeom = new THREE.CylinderGeometry(0.015, 0.015, 0.25, 8);
+            const poleMat = new THREE.MeshStandardMaterial({ color: 0xF5A623, roughness: 0.3 });
+            const pole = new THREE.Mesh(poleGeom, poleMat);
+            pole.position.y = 0.125;
+            pinGroup.add(pole);
+
+            // Pin head (sphere)
+            const headGeom = new THREE.SphereGeometry(0.06, 16, 16);
+            const headMat = new THREE.MeshStandardMaterial({
+                color: 0xC0392B,
+                roughness: 0.3,
+                emissive: 0xC0392B,
+                emissiveIntensity: 0.3
+            });
+            const head = new THREE.Mesh(headGeom, headMat);
+            head.position.y = 0.28;
+            pinGroup.add(head);
+
+            // Glow ring
+            const ringGeom = new THREE.RingGeometry(0.08, 0.14, 32);
+            const ringMat = new THREE.MeshBasicMaterial({
+                color: 0xF5A623,
+                transparent: true,
+                opacity: 0.5,
+                side: THREE.DoubleSide
+            });
+            const ring = new THREE.Mesh(ringGeom, ringMat);
+            ring.rotation.x = -Math.PI / 2;
+            ring.position.y = 0.01;
+            pinGroup.add(ring);
+
+            // Position on globe at PH coordinates
+            const phPos = latLonToVec3(PH_LAT, PH_LON, 1.5);
+            pinGroup.position.copy(phPos);
+            pinGroup.lookAt(phPos.clone().multiplyScalar(2)); // face outward
+
+            // Invisible hitbox for easier clicking
+            const hitGeom = new THREE.SphereGeometry(0.5, 12, 12);
+            const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+            const hitBox = new THREE.Mesh(hitGeom, hitMat);
+            pinGroup.add(hitBox);
+
+            phPin = pinGroup;
+            globeScene.add(phPin);
+        }
+
+        function animateCameraTo(targetPos, lookAt, onComplete) {
+            const startPos = globeCamera.position.clone();
+            const startTarget = globeControls.target.clone();
+            const duration = 1200;
+            const startTime = performance.now();
+
+            function step(now) {
+                const t = Math.min((now - startTime) / duration, 1);
+                const ease = t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t; // easeInOutQuad
+                globeCamera.position.lerpVectors(startPos, targetPos, ease);
+                globeControls.target.lerpVectors(startTarget, lookAt, ease);
+                globeControls.update();
+
+                if (t < 1) {
+                    requestAnimationFrame(step);
+                } else if (onComplete) {
+                    onComplete();
+                }
+            }
+            requestAnimationFrame(step);
+        }
+
+        function animateGlobe() {
+            globeAnimId = requestAnimationFrame(animateGlobe);
+            const elapsed = globeClock.getElapsedTime();
+
+            // Character walking (waddling) & procedural animation
+            if (globeCharacter) {
+                // 1. IDLE BOUNCE — move the whole character up and down
+                globeCharacter.position.y = 1.55 + Math.sin(elapsed * 2.5) * 0.08;
+
+                // 2. BODY SWAY — gentle left-right rock on the Z axis
+                globeCharacter.rotation.z = Math.sin(elapsed * 1.5) * 0.04;
+                
+                // Slight forward lean for walk simulation
+                globeCharacter.rotation.x = -0.1;
+
+                // Apply bone procedural animations if bones exist
+                globeCharacter.traverse(child => {
+                    if (child.isBone) {
+                        const name = child.name.toLowerCase();
+                        
+                        // 3. ARM WAVE / SWING
+                        if (name.includes('arm') || name.includes('hand')) {
+                            // Arm wave
+                            child.rotation.z = Math.sin(elapsed * 3) * 0.4;
+                            // Arm swing (opposite to legs)
+                            if (name.includes('left')) child.rotation.x = Math.sin(elapsed * 6) * 0.5;
+                            if (name.includes('right')) child.rotation.x = -Math.sin(elapsed * 6) * 0.5;
+                        }
+                        
+                        // 4. HEAD BOB
+                        if (name.includes('head')) {
+                            child.rotation.y = Math.sin(elapsed * 1.2) * 0.1;
+                        }
+                        
+                        // 5. WALK SIMULATION - Leg rotation
+                        if (name.includes('leg') || name.includes('thigh') || name.includes('calf') || name.includes('foot') || name.includes('toe')) {
+                            if (name.includes('left')) child.rotation.x = -Math.sin(elapsed * 6) * 0.5;
+                            if (name.includes('right')) child.rotation.x = Math.sin(elapsed * 6) * 0.5;
+                        }
+                    }
+                });
+            }
+
+            // Pin glow pulse
+            if (phPin) {
+                const ring = phPin.children[2]; // glow ring
+                if (ring) {
+                    ring.material.opacity = 0.3 + Math.sin(elapsed * 3) * 0.2;
+                    const s = 1 + Math.sin(elapsed * 2) * 0.15;
+                    ring.scale.set(s, s, 1);
+                }
+                const head = phPin.children[1]; // pin head
+                if (head) {
+                    head.material.emissiveIntensity = 0.2 + Math.sin(elapsed * 4) * 0.15;
+                }
+            }
+
+            // Update PH pin label position on screen
+            if (phPin && globeCamera) {
+                const label = document.getElementById('ph-pin-label');
+                const pinWorldPos = new THREE.Vector3();
+                phPin.getWorldPosition(pinWorldPos);
+                pinWorldPos.y += 0.4;
+                const projected = pinWorldPos.clone().project(globeCamera);
+                
+                // Check if pin is on front side of globe
+                const camDir = new THREE.Vector3();
+                globeCamera.getWorldDirection(camDir);
+                const pinDir = pinWorldPos.clone().sub(globeCamera.position).normalize();
+                const dot = camDir.dot(pinDir);
+                
+                if (dot > 0 && Math.abs(projected.x) < 1.2 && Math.abs(projected.y) < 1.2) {
+                    const x = (projected.x * 0.5 + 0.5) * window.innerWidth;
+                    const y = (-projected.y * 0.5 + 0.5) * window.innerHeight;
+                    label.style.left = x + 'px';
+                    label.style.top = y + 'px';
+                    label.style.display = 'block';
+                } else {
+                    label.style.display = 'none';
+                }
+            }
+
+            globeControls.update();
+            globeRenderer.render(globeScene, globeCamera);
+        }
+
+        function onGlobeResize() {
+            if (!globeRenderer) return;
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+            globeCamera.aspect = w / h;
+            
+            // Offset globe to the right side on desktop
+            if (w > 768) {
+                // ViewOffset: fullWidth, fullHeight, x offset, y offset, width, height
+                globeCamera.setViewOffset(w, h, w * -0.22, 0, w, h);
+            } else {
+                globeCamera.clearViewOffset();
+            }
+            
+            globeCamera.updateProjectionMatrix();
+            globeRenderer.setSize(w, h);
+            if (globeCharacter) {
+                const s = getCharScale();
+                globeCharacter.scale.set(s, s, s);
+            }
+        }
+
+        function disposeGlobeScene() {
+            if (globeAnimId) cancelAnimationFrame(globeAnimId);
+            globeAnimId = null;
+            window.removeEventListener('resize', onGlobeResize);
+            if (globeRenderer) {
+                globeRenderer.dispose();
+                globeRenderer.forceContextLoss();
+            }
+            if (globeScene) {
+                globeScene.traverse(child => {
+                    if (child.geometry) child.geometry.dispose();
+                    if (child.material) {
+                        if (child.material.map) child.material.map.dispose();
+                        child.material.dispose();
+                    }
+                });
+            }
+            document.getElementById('ph-pin-label').style.display = 'none';
+        }
+
+        // ============ MINI CHARACTER SCENE ============
+        let miniRenderer, miniScene, miniCamera, miniCharacter, miniClock;
+        let miniAnimId = null;
+        let isJumping = false;
+
+        function initMiniCharacter() {
+            const container = document.getElementById('mini-char-container');
+            if (!container || window.innerWidth <= 480) return;
+            
+            const canvas = document.getElementById('mini-char-canvas');
+            const w = container.clientWidth;
+            const h = container.clientHeight;
+
+            miniClock = new THREE.Clock();
+            miniScene = new THREE.Scene();
+            miniScene.background = null; // transparent, CSS gradient shows through
+
+            miniCamera = new THREE.PerspectiveCamera(40, w / h, 0.1, 50);
+            miniCamera.position.set(0, 0.8, 2.5);
+            miniCamera.lookAt(0, 0.4, 0);
+
+            miniRenderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+            miniRenderer.setSize(w, h);
+            miniRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            miniRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+
+            // Lighting
+            miniScene.add(new THREE.AmbientLight(0xFFFFFF, 0.8));
+            const dLight = new THREE.DirectionalLight(0xFFFFFF, 1.0);
+            dLight.position.set(2, 4, 3);
+            miniScene.add(dLight);
+            miniScene.add(new THREE.HemisphereLight(0x87CEEB, 0xF5E6C8, 0.4));
+
+            // Floor disc
+            const floorGeom = new THREE.CircleGeometry(0.6, 32);
+            const floorMat = new THREE.MeshStandardMaterial({ color: 0xE0E0E0, roughness: 0.8 });
+            const floor = new THREE.Mesh(floorGeom, floorMat);
+            floor.rotation.x = -Math.PI / 2;
+            floor.position.y = -0.01;
+            miniScene.add(floor);
+
+            // Load character
+            const loader = new GLTFLoader();
+            loader.load('assets/models/Player.glb', (gltf) => {
+                miniCharacter = gltf.scene;
+                const s = getCharScale() * 0.8;
+                miniCharacter.scale.set(s, s, s);
+                miniCharacter.position.set(0, 0, 0);
+                miniScene.add(miniCharacter);
+                
+                console.log('--- Mini Character Bones ---');
+                miniCharacter.traverse(child => {
+                    if (child.isBone) console.log('Bone:', child.name);
+                });
+            });
+
+            animateMini();
+        }
+
+        function animateMini() {
+            miniAnimId = requestAnimationFrame(animateMini);
+            const elapsed = miniClock.getElapsedTime();
+
+            if (miniCharacter) {
+                if (isJumping) {
+                    // Jump + point animation
+                    const jumpT = (elapsed % 0.8) / 0.8;
+                    miniCharacter.position.y = Math.sin(jumpT * Math.PI) * 0.3;
+                    const s = getCharScale() * 0.8;
+                    const scaleT = 1 + Math.sin(jumpT * Math.PI) * 0.15;
+                    miniCharacter.scale.set(s * scaleT, s * scaleT, s * scaleT);
+                } else {
+                    // Idle
+                    miniCharacter.position.y = Math.sin(elapsed * 2) * 0.04;
+                    miniCharacter.rotation.z = Math.sin(elapsed * 1.2) * 0.03;
+                }
+            }
+
+            miniRenderer.render(miniScene, miniCamera);
+        }
+
+        function triggerMiniJump(spotCoords) {
+            if (!miniCharacter) return;
+            isJumping = true;
+
+            // Face direction of spot (approximate angle from PH center)
+            const phCenter = [12.88, 121.77];
+            const dx = spotCoords[1] - phCenter[1];
+            const dy = spotCoords[0] - phCenter[0];
+            const angle = Math.atan2(dx, dy);
+            miniCharacter.rotation.y = angle;
+
+            setTimeout(() => { isJumping = false; }, 1600);
+        }
+
+        // ============ CHAMPION CHARACTER SCENE ============
+        let champRenderer, champScene, champCamera, champCharacter, champClock;
+        let champAnimId = null;
+
+        function initChampCharacter() {
+            const container = document.getElementById('champ-char-container');
+            if (!container) return;
+            
+            const canvas = document.getElementById('champ-char-canvas');
+            const w = container.clientWidth;
+            const h = container.clientHeight;
+
+            champClock = new THREE.Clock();
+            champScene = new THREE.Scene();
+            champScene.background = null;
+
+            champCamera = new THREE.PerspectiveCamera(40, w / h, 0.1, 50);
+            champCamera.position.set(0, 0.8, 2.5);
+            champCamera.lookAt(0, 0.4, 0);
+
+            champRenderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+            champRenderer.setSize(w, h);
+            champRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            champRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+
+            champScene.add(new THREE.AmbientLight(0xFFFFFF, 0.8));
+            const dLight = new THREE.DirectionalLight(0xFFFFFF, 1.0);
+            dLight.position.set(2, 4, 3);
+            champScene.add(dLight);
+            champScene.add(new THREE.HemisphereLight(0x87CEEB, 0xF5E6C8, 0.4));
+
+            // Load character
+            const loader = new GLTFLoader();
+            loader.load('assets/models/Player.glb', (gltf) => {
+                champCharacter = gltf.scene;
+                const s = 0.14; // Base scale for champ
+                champCharacter.scale.set(s, s, s);
+                champCharacter.position.set(0, 0, 0);
+                champScene.add(champCharacter);
+            });
+
+            animateChamp();
+        }
+
+        function animateChamp() {
+            champAnimId = requestAnimationFrame(animateChamp);
+            const elapsed = champClock.getElapsedTime();
+
+            if (champCharacter) {
+                // Happy celebration animation
+                champCharacter.position.y = Math.abs(Math.sin(elapsed * 5)) * 0.15; // Fast bounce
+                champCharacter.rotation.y = elapsed * 2; // Spinning
+                
+                // Bone animations (wave arms up) if bones exist
+                champCharacter.traverse(child => {
+                    if (child.isBone) {
+                        const name = child.name.toLowerCase();
+                        if (name.includes('arm') || name.includes('hand')) {
+                            // Arms up waving
+                            child.rotation.z = Math.PI/4 + Math.sin(elapsed * 8) * 0.2;
+                            child.rotation.x = Math.PI/2;
+                        }
+                    }
+                });
+            }
+
+            champRenderer.render(champScene, champCamera);
+        }
+
+        // ============ EXPOSE TO GLOBAL SCOPE ============
+        window.initGlobeScene = initGlobeScene;
+        window.disposeGlobeScene = disposeGlobeScene;
+        window.initMiniCharacter = initMiniCharacter;
+        window.triggerMiniJump = triggerMiniJump;
+        window.initChampCharacter = initChampCharacter;
+
+        // Auto-init globe on load
+        document.addEventListener('DOMContentLoaded', () => {
+            initGlobeScene();
+            // Wait for main script to be ready
+            if (window.initAuth) window.initAuth();
+        });
+    </script>
+    <!-- Auth Modal -->
+    <div id="auth-modal" class="modal-backdrop" onclick="if(event.target === this) closeAuthModal()">
+        <div class="modal-content">
+            <div class="modal-close" onclick="closeAuthModal()">&times;</div>
+            
+            <!-- Login View -->
+            <div id="login-view" class="auth-view active">
+                <div class="modal-header">
+                    <h2>Welcome Back!</h2>
+                    <p>Log in to book your next adventure.</p>
+                </div>
+                <div class="modal-section">
+                    <div class="input-field">
+                        <label>Username</label>
+                        <input type="text" id="login-user" placeholder="Enter username">
+                    </div>
+                    <div class="input-field">
+                        <label>Password</label>
+                        <input type="password" id="login-pass" placeholder="••••••••">
+                    </div>
+                    <button class="confirm-btn" onclick="handleAuth('login')">Log In</button>
+                </div>
+                <div class="auth-toggle">
+                    Don't have an account? <span onclick="switchAuthView('register')">Register Now</span>
+                </div>
+            </div>
+
+            <!-- Register View -->
+            <div id="register-view" class="auth-view">
+                <div class="modal-header">
+                    <h2>Join the Journey</h2>
+                    <p>Create an account to start booking.</p>
+                </div>
+                <div class="modal-section">
+                    <div class="input-field">
+                        <label>Username</label>
+                        <input type="text" id="reg-user" placeholder="Choose a username">
+                    </div>
+                    <div class="input-field">
+                        <label>Password</label>
+                        <input type="password" id="reg-pass" placeholder="Create a password">
+                    </div>
+                    <div class="input-field">
+                        <label>Confirm Password</label>
+                        <input type="password" id="reg-pass-confirm" placeholder="Repeat password">
+                    </div>
+                    <button class="confirm-btn" onclick="handleAuth('register')">Create Account</button>
+                </div>
+                <div class="auth-toggle">
+                    Already have an account? <span onclick="switchAuthView('login')">Log In</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Booking Modal -->
+    <div id="booking-modal" class="modal-backdrop" onclick="if(event.target === this) closeBookingModal()">
+        <div class="modal-content">
+            <div class="modal-close" onclick="closeBookingModal()">&times;</div>
+            <div class="modal-header">
+                <h2 id="modal-stay-name">Stay Name</h2>
+                <div id="modal-stay-type" class="modal-type">Hotel</div>
+            </div>
+
+            <div class="modal-contact">
+                <div class="contact-item">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
+                    <span id="modal-stay-email">email@example.com</span>
+                </div>
+                <div class="contact-item">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l2.27-2.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>
+                    <span id="modal-stay-phone">+63 900 000 0000</span>
+                </div>
+            </div>
+
+            <div class="modal-section">
+                <h3>Booking Details</h3>
+                <div class="input-group">
+                    <div class="input-field">
+                        <label>Guests</label>
+                        <input type="number" id="book-guests" value="2" min="1" max="10">
+                    </div>
+                    <div class="input-field">
+                        <label>Nights</label>
+                        <input type="number" id="book-nights" value="1" min="1">
+                    </div>
+                </div>
+                <div class="input-field">
+                    <label>Payment Method</label>
+                    <select id="book-payment">
+                        <option value="credit">Credit Card</option>
+                        <option value="gcash">GCash</option>
+                        <option value="maya">Maya</option>
+                        <option value="cash">Pay at Counter</option>
+                    </select>
+                </div>
+            </div>
+
+            <div id="modal-incentives-section" class="modal-section">
+                <h3>Incentives & Perks</h3>
+                <div id="modal-incentives-list" class="incentives-list">
+                    <!-- Dynamic incentives -->
+                </div>
+                <div id="modal-promo" class="promo-tag">
+                    <!-- Dynamic promo -->
+                </div>
+            </div>
+
+            <button class="confirm-btn" onclick="confirmBooking()">Confirm Reservation</button>
+        </div>
+    </div>
+
+    <!-- Account Modal -->
+    <div id="account-modal" class="modal-backdrop" onclick="if(event.target === this) closeAccountModal()">
+        <div class="modal-content">
+            <div class="modal-close" onclick="closeAccountModal()">&times;</div>
+            <div class="modal-header">
+                <h2>Account Settings</h2>
+                <p>Manage your profile and security.</p>
+            </div>
+            
+            <div class="avatar-preview-wrap">
+                <div class="avatar-preview" id="settings-avatar-preview">U</div>
+                <div class="upload-btn-wrap">
+                    <button class="btn-squish" style="width: auto; padding: 0 15px; font-size: 0.8rem;" onclick="document.getElementById('avatar-upload').click()">Upload Image</button>
+                    <input type="file" id="avatar-upload" hidden accept="image/png, image/jpeg, image/jpg, image/gif, image/webp" onchange="handleImageUpload(event)">
+                    <p style="font-size: 0.7rem; color: var(--color-text-muted); margin-top: 5px;">Accepts JPG, PNG, GIF, WEBP (Max 2MB)</p>
+                </div>
+                <div class="input-field" style="width: 100%;">
+                    <label>Or use an Image URL</label>
+                    <input type="text" id="settings-avatar-url" placeholder="https://..." oninput="previewAvatar()">
+                </div>
+            </div>
+
+            <div class="modal-section">
+                <div class="input-field">
+                    <label>Username</label>
+                    <input type="text" id="settings-username" placeholder="New username">
+                </div>
+                <div class="input-field">
+                    <label>New Password</label>
+                    <input type="password" id="settings-password" placeholder="Leave blank to keep current">
+                </div>
+                <button class="confirm-btn" onclick="updateAccount()">Save Changes</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bookings History Modal -->
+    <div id="bookings-modal" class="modal-backdrop" onclick="if(event.target === this) closeBookingsModal()">
+        <div class="modal-content">
+            <div class="modal-close" onclick="closeBookingsModal()">&times;</div>
+            <div class="modal-header">
+                <h2>My Bookings</h2>
+                <p>View your past and upcoming reservations.</p>
+            </div>
+            <div id="booking-history-list" class="booking-history-list">
+                <!-- Bookings injected here -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification Container -->
+    <div id="toast-container"></div>
+
+</body>
+</html>
